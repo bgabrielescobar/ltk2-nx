@@ -28,7 +28,9 @@ FRAGMENT_BLOCK_BINDING = 4
 VERTEX_BLOCK_BINDING = 5  # loose uniforms of a vertex shader (fixed renderer shaders)
 FIRST_OTHER_VARYING = 20  # other varying names, sorted, from here (same table for both stages)
 
-VARYING_RE = re.compile(r"(?m)^(\s*)((?:flat\s+|noperspective\s+|smooth\s+)?(?:in|out)\s+(?:(?:highp|mediump|lowp)\s+)?\w+\s+(\w+)\s*;)")
+# Interface declarations anywhere (minified shaders put several statements on one line); one with
+# a layout qualifier right before it is left alone (filtered where used).
+VARYING_RE = re.compile(r"(?<![\w)])(\s*)((?:flat\s+|noperspective\s+|smooth\s+)?(?:in|out)\s+(?:(?:highp|mediump|lowp)\s+)?\w+\s+(\w+)\s*;)")
 UNIFORM_RE = re.compile(r"(?<![\w)])uniform\s+(?:(highp|mediump|lowp)\s+)?(\w+)\s+(\w+)\s*(?:\[\s*(\d+)\s*\])?\s*;")
 STD140 = {"float": (4, 4), "int": (4, 4), "uint": (4, 4), "bool": (4, 4),
           "vec2": (8, 8), "ivec2": (8, 8), "uvec2": (8, 8), "bvec2": (8, 8),
@@ -43,23 +45,30 @@ def fnv1a64(text: str) -> int:
     return h
 
 
-def varying_names(source):
-    return {m.group(3) for m in VARYING_RE.finditer(source) if "layout(" not in m.group(2)}
-
-
 def depth_at(text, index):
     return text.count("{", 0, index) - text.count("}", 0, index)
+
+
+def is_interface(m, stage, text):
+    decl = m.group(2)
+    if depth_at(text, m.start()) != 0:
+        return False
+    return bool(re.search(r"\bout\b", decl)) if stage == "vert" else bool(re.search(r"\bin\b", decl))
+
+
+def varying_names(source, stage):
+    return {m.group(3) for m in VARYING_RE.finditer(source) if is_interface(m, stage, source)}
 
 
 def convert(source: str, stage: str, varyings: dict):
     """GLSL for uam plus the reflection dkgl needs: block binding, std140 offsets, sampler bindings."""
     s = source.replace("#version 310 es", "#version 460", 1)
 
+    original = s
+
     def varying(m):
         name, decl = m.group(3), m.group(2)
-        if name not in varyings or "layout(" in decl:
-            return m.group(0)
-        if (stage == "vert" and not re.search(r"\bout\b", decl)) or (stage == "frag" and not re.search(r"\bin\b", decl)):
+        if name not in varyings or not is_interface(m, stage, original):
             return m.group(0)
         return f"{m.group(1)}layout(location={varyings[name]}) {decl}"
     s = VARYING_RE.sub(varying, s)
@@ -140,7 +149,8 @@ def main():
             sections += p.read_text(encoding="utf-8").split("//==== ")[1:]
     # One varying table for every shader, so separately compiled stages agree on locations.
     varyings = dict(VARYINGS)
-    others = sorted(set().union(*(varying_names(sec.partition("\n")[2]) for sec in sections)) - set(varyings))
+    others = sorted(set().union(*(varying_names(sec.partition("\n")[2], "vert" if sec.startswith("vertex") else "frag")
+                                  for sec in sections)) - set(varyings))
     for i, name in enumerate(others):
         varyings[name] = FIRST_OTHER_VARYING + i
     if FIRST_OTHER_VARYING + len(others) > 31:

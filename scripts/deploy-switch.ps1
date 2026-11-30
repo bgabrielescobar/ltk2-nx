@@ -226,7 +226,7 @@ if (-not $NoUpload) {
             foreach ($item in $extraFolder.Items()) { $present[$item.Name] = $item.Size }
             $sentExtra = 0; $keptExtra = 0
             Get-ChildItem $ExtraDir -File | Where-Object { $_.Extension -in ".dksh", ".refl" -or -not $ExtraFilter } | ForEach-Object {
-                if ($present.ContainsKey($_.Name) -and [int64]$present[$_.Name] -eq $_.Length) { $keptExtra++ }
+                if (-not $ForcePatch -and $present.ContainsKey($_.Name) -and [int64]$present[$_.Name] -eq $_.Length) { $keptExtra++ }
                 else { Send-File $extraFolder $_.FullName (Join-Path $backup $ExtraTarget); $sentExtra++ }
             }
             Write-Host ("    {0}: {1} archivos subidos, {2} sin cambios" -f $ExtraTarget, $sentExtra, $keptExtra)
