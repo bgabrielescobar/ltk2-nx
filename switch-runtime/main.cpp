@@ -558,7 +558,7 @@ static void runtime_main(void*) {
         padInitialize(&pads[3], HidNpadIdType_No4);
         for (int i = 0; i < 4; ++i) padUpdate(&pads[i]);
         fb_si_rumble_callback = apply_rumble;
-        gcrt::log("Lost Kingdoms II native port 0.8.31\n");
+        gcrt::log("Lost Kingdoms II native port 0.8.32\n");
         gcrt::log("BUILD inline_guest_access=1 gx_wake_on_wait=1 pc_sampler=2 shader_list_merge=1 exit_hold_ms=1500 deferred_efb=1 log_buffered=1 cheats=1 range_bias=approximate audio_drc=2pct audio_ring=fade5ms_resume60ms_drain6pct gpu_boost_option=1 skip_rejected=1 cylindrical=approximate shared_programs=1 program_limit=4096 disc_patch=1 language_option=1 texture_stats=1 async_shaders=opt-in system_load=1 thp_native=1 anisotropy=1 ui=roboto efb_scale=option efb_snapshots=1 prewarm_duplicates=0 efb_margin=64x2 log_flush_thread=1 log_line_flush=0 profiler=opt-in\n");
         gcrt::log("LOG_ARCHIVE previous=%s error=%d append=%d\n",archive.path.c_str(),archive.error,archive.error!=0);
     }
@@ -574,6 +574,12 @@ static void runtime_main(void*) {
     SDL_PauseAudioDevice(audio_device, 0);
     if(fb_switch_recover_file(settings_path)!=0)finish(1,"Cannot recover previous Extra settings. See runtime.log.","settings-recovery");
     fb::load_extra_options(settings_path);
+#ifndef FB_DKGL
+    // 0.8.32: the Mesa build saves every shader source it creates (shader_dump.cpp) so the deko3d
+    // build's precompiled pack covers everything this console draws (docs/DEKO3D.md).
+    mkdir("sdmc:/switch/lostkingdoms2/shader-sources", 0777);
+    setenv("FB_DUMP_SHADERS", "sdmc:/switch/lostkingdoms2/shader-sources", 1);
+#endif
     // Language is fixed for the session: the disc overlay patches the FST before the game boots.
     if (fb::extra_options().spanish) unsetenv("GCRT_DISC_PATCH_OFF"); else setenv("GCRT_DISC_PATCH_OFF", "1", 1);
     gcrt::log("LANGUAGE %s (Extra > Idioma; applies on restart)\n", fb::extra_options().spanish ? "spanish-overlay" : "english-original");
