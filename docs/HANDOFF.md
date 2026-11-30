@@ -79,3 +79,15 @@ The user writes in Spanish: answer in Spanish, briefly.
   4. `glReadPixels`/`glFenceSync` → `flush()` called during recording (EFB peeks).
 - Use the debug build (`deko3dd`): it logs `dkgl: deko3d <function> ...` and the trace.
 - Commit after 98083ac: unread vertex attribute locations are now fixed attributes with a valid format. Zeroed entries with size 0 are illegal values; this is the main suspect for "GPU rejected command list". It's on the console, **untested**. If it still fails, go to hypothesis 1 (command memory).
+
+## Console result after 2b4994b (vertex attribute fix) and next build
+
+- It still crashes, with errors that **change every session**: `GPU rejected command list` (info32 32), `GPU method error [b197:7c8]` (info32 13) and `GPU page fault` Read at `0x0511740000` (info32 31; in the menu, after a single `draw 3 4 0 258` submission). Random errors point to a corrupted command stream, not to one bad draw.
+- Main hypothesis: **GL calls from two threads.** The GL worker (`start_gl_worker`, disabled with `no-gl-worker.flag`) records on its thread. With Mesa, a stray call from another thread is a no-op because it has no current context. In dkgl, `ctx()`/`cmd()` are global, so such a call would record into the same `DkCmdBuf` at the same time.
+- The new build (not yet uploaded, console disconnected) adds:
+  - `check_thread` in `ctx()`/`cmd()`. It logs `dkgl: GL call from a thread without the context (caller text+0x...)`. Symbolize with addr2line + `0x...` on `lostkingdoms2-deko3d.elf`.
+  - Per-thread `eglMakeCurrent`.
+  - Image descriptor slots are reused only once their submission completes.
+  - `dkgl: memblock <kind> gpu=0x... size=0x...` logged for every block, to locate page fault addresses.
+  - The trace is dumped on the actual `entered error state`.
+- If the log shows foreign calls: fix the caller, or serialize. If it shows none: test with `no-gl-worker.flag`, then go back to hypothesis 1 (command memory).

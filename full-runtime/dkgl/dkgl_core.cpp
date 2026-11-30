@@ -3,8 +3,10 @@
 
 #include <switch.h>
 
+#include <atomic>
 #include <cstdarg>
 #include <cstring>
+#include <thread>
 
 namespace dkgl {
 namespace {
@@ -35,7 +37,10 @@ struct Device {
     // Descriptors.
     DkMemBlock descriptors = nullptr; // images then samplers
     uint32_t next_image_descriptor = 1; // 0 reserved
-    std::vector<uint32_t> free_image_descriptors;
+    std::deque<std::pair<uint64_t, uint32_t>> free_image_descriptors; // (recording that freed it, slot)
+    // Thread that made the context current (GL is single-threaded; deko3d command buffers are not
+    // thread-safe: a second thread recording corrupts the command stream).
+    std::thread::id owner;
     std::map<std::string, uint32_t> sampler_cache;
     bool descriptors_dirty = false;
     // EGL.
@@ -65,6 +70,7 @@ void add_command_memory(void*, DkCmdBuf cmd, size_t min) {
     dkMemBlockMakerDefaults(&m, g.device, kCmdChunk);
     m.flags = DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached;
     g.chunks.push_back({dkMemBlockCreate(&m), recording_seq()});
+    log("dkgl: memblock command gpu=0x%llx size=0x%x\n", (unsigned long long)dkMemBlockGetGpuAddr(g.chunks.back().mem), kCmdChunk);
     g.active_chunk = int(g.chunks.size() - 1);
     dkCmdBufAddMemory(cmd, g.chunks.back().mem, 0, kCmdChunk);
 }
@@ -86,7 +92,7 @@ void debug_callback(void*, const char* context, DkResult result, const char* mes
     static unsigned reported = 0;
     if (reported++ < 32) {
         log("dkgl: deko3d %s result=%d %s\n", context ? context : "", int(result), message ? message : "");
-        if (reported == 1) dump_trace();
+        if (message && std::strstr(message, "entered error state")) dump_trace();
         std::fflush(stderr);
     }
 }
@@ -121,10 +127,12 @@ bool create_device() {
     dkMemBlockMakerDefaults(&m, g.device, kRingSize + kGuard);
     m.flags = DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached;
     g.ring = dkMemBlockCreate(&m);
+    log("dkgl: memblock ring gpu=0x%llx size=0x%x\n", (unsigned long long)dkMemBlockGetGpuAddr(g.ring), kRingSize + kGuard);
     const uint32_t descriptor_bytes = (kImageDescriptors + kSamplerDescriptors) * 32;
     dkMemBlockMakerDefaults(&m, g.device, (descriptor_bytes + DK_MEMBLOCK_ALIGNMENT - 1) & ~(DK_MEMBLOCK_ALIGNMENT - 1));
     m.flags = DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached | DkMemBlockFlags_ZeroFillInit;
     g.descriptors = dkMemBlockCreate(&m);
+    log("dkgl: memblock descriptors gpu=0x%llx\n", (unsigned long long)dkMemBlockGetGpuAddr(g.descriptors));
     g.descriptors_dirty = true;
     log("dkgl: device ready (ring %u MiB, %u image / %u sampler descriptors)\n", kRingSize >> 20, kImageDescriptors, kSamplerDescriptors);
     return true;
@@ -143,7 +151,31 @@ void log(const char* fmt, ...) {
     va_end(a);
 }
 
-Context& ctx() { return *g_context; }
+namespace {
+uintptr_t module_offset(const void* p) {
+    MemoryInfo mi{};
+    u32 pi = 0;
+    if (R_FAILED(svcQueryMemory(&mi, &pi, reinterpret_cast<uintptr_t>(p)))) return reinterpret_cast<uintptr_t>(p);
+    return reinterpret_cast<uintptr_t>(p) - uintptr_t(mi.addr);
+}
+std::atomic<unsigned> foreign_calls{0};
+__attribute__((noinline)) void check_thread(const void* caller) {
+    const auto self = std::this_thread::get_id();
+    if (g.owner == self) return;
+    if (g.owner == std::thread::id()) { // setup before eglMakeCurrent: harmless, logged briefly
+        static std::atomic<unsigned> unowned{0};
+        if (unowned.fetch_add(1, std::memory_order_relaxed) < 4)
+            log("dkgl: GL call with no current context (caller text+0x%lx)\n", (unsigned long)module_offset(caller));
+        return;
+    }
+    const unsigned n = foreign_calls.fetch_add(1, std::memory_order_relaxed);
+    if (n < 24 || (n & (n - 1)) == 0)
+        log("dkgl: GL call from a thread without the context (call %u, caller text+0x%lx)\n", n + 1,
+            (unsigned long)module_offset(caller));
+}
+} // namespace
+
+Context& ctx() { check_thread(__builtin_return_address(0)); return *g_context; }
 void mark_draw_target_dirty() { if (g_context) g_context->bound_target_generation = ~0u; }
 
 // ---------- heaps ----------
@@ -176,6 +208,8 @@ Alloc Heap::alloc(uint32_t size, uint32_t align) {
             DkMemBlock mem = dkMemBlockCreate(&m);
             if (!mem) { log("dkgl: out of GPU memory (%u bytes)\n", bytes); return {}; }
             blocks_.push_back({mem, usable, {{0u, usable}}});
+            log("dkgl: memblock %s gpu=0x%llx size=0x%x\n", (flags_ & DkMemBlockFlags_Image) ? "image" : "buffer",
+                (unsigned long long)dkMemBlockGetGpuAddr(mem), unsigned(m.size));
         }
     }
     return {};
@@ -201,7 +235,7 @@ void release_later(Heap& heap, const Alloc& a) {
 }
 
 // ---------- submission ----------
-DkCmdBuf cmd() { return g.cmd; }
+DkCmdBuf cmd() { check_thread(__builtin_return_address(0)); return g.cmd; }
 uint64_t recording_seq() { return g.submitted + 1; }
 
 bool done(uint64_t seq) {
@@ -293,7 +327,11 @@ Alloc transient(uint32_t size, uint32_t align) {
 
 // ---------- descriptors ----------
 uint32_t new_image_descriptor() {
-    if (!g.free_image_descriptors.empty()) { auto s = g.free_image_descriptors.back(); g.free_image_descriptors.pop_back(); return s; }
+    if (!g.free_image_descriptors.empty() && done(g.free_image_descriptors.front().first)) {
+        const uint32_t s = g.free_image_descriptors.front().second;
+        g.free_image_descriptors.pop_front();
+        return s;
+    }
     if (g.next_image_descriptor >= kImageDescriptors) { log("dkgl: image descriptors exhausted\n"); return 0; }
     return g.next_image_descriptor++;
 }
@@ -309,7 +347,7 @@ void write_image_descriptor(Texture& t) {
 
 void free_image_descriptor_later(uint32_t slot) {
     // Reused once the GPU no longer reads it (simple: after the next completed flush).
-    if (slot) g.free_image_descriptors.insert(g.free_image_descriptors.begin(), slot);
+    if (slot) g.free_image_descriptors.push_back({recording_seq(), slot});
 }
 
 // The key lists the fields one by one: the raw struct has uninitialised padding (0.8.32 console
@@ -493,6 +531,18 @@ EGLContext eglCreateContext(EGLDisplay, EGLConfig, EGLContext share, const EGLin
 }
 EGLBoolean eglDestroyContext(EGLDisplay, EGLContext) { return EGL_TRUE; }
 EGLBoolean eglMakeCurrent(EGLDisplay, EGLSurface draw, EGLSurface, EGLContext context) {
+    // Per thread, as in EGL: releasing on a thread that does not hold the context changes nothing.
+    const auto self = std::this_thread::get_id();
+    if (context == EGL_NO_CONTEXT) {
+        if (g.owner != self && g.owner != std::thread::id()) {
+            log("dkgl: eglMakeCurrent(none) from a thread that does not hold the context (ignored)\n");
+            return EGL_TRUE;
+        }
+        g.owner = std::thread::id();
+    } else {
+        if (g.owner != self && g.owner != std::thread::id()) log("dkgl: context taken by another thread while still current\n");
+        g.owner = self;
+    }
     g.current = context != EGL_NO_CONTEXT;
     if (g.current && draw != EGL_NO_SURFACE) mark_draw_target_dirty();
     return EGL_TRUE;
