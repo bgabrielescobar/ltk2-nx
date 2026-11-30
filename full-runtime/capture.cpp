@@ -38,6 +38,7 @@ extern "C" void fb_gx_efb_frame_end(void);
 extern "C" void fb_gx_efb_stats(unsigned long long* out);
 extern "C" void fb_gx_shared_program_stats(unsigned long long* out);
 extern "C" void fb_gx_texture_stats(std::uint64_t* out);
+extern "C" void fb_efb_debug_dump(const char* path);
 
 static void finish_capture() {
     gcrt::gx_drain();
@@ -88,7 +89,11 @@ public:
             bool nonuniform = false;
             for (std::size_t i = 4; i < bytes.size(); i += 4)
                 if (bytes[i] != bytes[0] || bytes[i + 1] != bytes[1] || bytes[i + 2] != bytes[2]) { nonuniform = true; break; }
-            if (nonuniform) { ppm(bytes, index); ++pictures; }
+            if (nonuniform) {
+                ppm(bytes, index); ++pictures;
+                // 0.8.27: with FB_EFB_SCALE > 1, the scaled frame as well (frame-N-hi.ppm).
+                if (std::getenv("FB_EFB_SCALE")) fb_efb_debug_dump((destination + "/frame-" + std::to_string(index) + "-hi.ppm").c_str());
+            }
         }
         fb::NativeRenderer::display_copy(plan,xfb);
         if (index % 120 == 0) {

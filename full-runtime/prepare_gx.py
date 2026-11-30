@@ -31,13 +31,108 @@ def adapt_program_builder(text):
     return text
 
 
+def adapt_efb_scale_renderer(text):
+    """0.8.27: internal resolution in gles/renderer.cpp; see full-runtime/efb_scale.inc."""
+    inc=(ROOT/"full-runtime/efb_scale.inc").read_text(encoding="utf-8")
+    # fb_efb_scale itself lives in the fast_shader.cpp copy (always linked, read by the fog code).
+    inc=inc.replace("int fb_efb_scale = 1; // set by the frontend before the renderer is created\n", "")
+    assert "int fb_efb_scale = 1;" not in inc
+    text=once(text,"namespace starlet::gx {",
+        'extern "C" int fb_efb_scale;\n#define FB_EFB_SCALE_DEFINE\n'+inc+
+        "inline int fb_efb_alloc_scale() { return fb_efb_scale < 1 ? 1 : fb_efb_scale > 3 ? 3 : fb_efb_scale; }\n"
+        "namespace starlet::gx {")
+    S="fb_efb_alloc_scale()"
+    # EFB frame and strip targets at s x size.
+    text=once(text,"        glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, efb_width, efb_height);\n        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color, 0);",
+        f"        glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, efb_width * {S}, efb_height * {S});\n        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color, 0);")
+    text=once(text,"        glGenTextures(1, &depth); glBindTexture(GL_TEXTURE_2D, depth);\n        glTexStorage2D(GL_TEXTURE_2D, 1, GL_DEPTH_COMPONENT24, efb_width, efb_height);",
+        f"        glGenTextures(1, &depth); glBindTexture(GL_TEXTURE_2D, depth);\n        glTexStorage2D(GL_TEXTURE_2D, 1, GL_DEPTH_COMPONENT24, efb_width * {S}, efb_height * {S});")
+    text=once(text,"            glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, efb_width, efb_strip_height);",
+        f"            glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, efb_width * {S}, efb_strip_height * {S});")
+    text=once(text,"            glTexStorage2D(GL_TEXTURE_2D, 1, GL_DEPTH_COMPONENT24, efb_width, efb_strip_height);",
+        f"            glTexStorage2D(GL_TEXTURE_2D, 1, GL_DEPTH_COMPONENT24, efb_width * {S}, efb_strip_height * {S});")
+    # Native-size shadows and the registry the wrappers use.
+    text=once(text,"        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);\n        glGenVertexArrays(1, &vao); glBindVertexArray(vao);",
+        "        if (fb_efb_alloc_scale() > 1) {\n"
+        "            auto& es = *fb_efb_scale_state();\n"
+        "            es.s = fb_efb_alloc_scale(); es.fb = framebuffer; es.color = color; es.depth = depth;\n"
+        "            es.strip_fb = strip_framebuffer; es.strip_color = strip_color; es.strip_depth = strip_depth;\n"
+        "            es.width = efb_width; es.height = efb_height; es.strip_height = efb_strip_height;\n"
+        "            auto make = [](GLuint& fbo, GLuint& c, GLuint& d, int w, int h) {\n"
+        "                glGenFramebuffers(1, &fbo); glBindFramebuffer(GL_FRAMEBUFFER, fbo);\n"
+        "                glGenTextures(1, &c); ::glBindTexture(GL_TEXTURE_2D, c); glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, w, h);\n"
+        "                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, c, 0);\n"
+        "                glGenTextures(1, &d); ::glBindTexture(GL_TEXTURE_2D, d); glTexStorage2D(GL_TEXTURE_2D, 1, GL_DEPTH_COMPONENT24, w, h);\n"
+        "                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);\n"
+        "                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_BASE_LEVEL,0); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAX_LEVEL,0);\n"
+        "                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_COMPARE_MODE,GL_NONE);\n"
+        "                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, d, 0);\n"
+        "                if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) throw std::runtime_error(\"EFB shadow allocation failed\");\n"
+        "            };\n"
+        "            make(es.shadow_fb, es.shadow_color, es.shadow_depth, efb_width, efb_height);\n"
+        "            if (efb_strip_height) make(es.shadow_strip_fb, es.shadow_strip_color, es.shadow_strip_depth, efb_width, efb_strip_height);\n"
+        "            es.dirty = 3;\n"
+        "        }\n"
+        "        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);\n        glGenVertexArrays(1, &vao); glBindVertexArray(vao);")
+    # The colour-only frame framebuffer the direct renderer draws into, and its shadow.
+    text=once(text,"                throw std::runtime_error(\"EFB color-only framebuffer is incomplete\");\n",
+        "                throw std::runtime_error(\"EFB color-only framebuffer is incomplete\");\n"
+        "            if (fb_efb::st().s > 1) {\n"
+        "                auto& es = fb_efb::st(); es.color_fb = g.color_framebuffer;\n"
+        "                glGenFramebuffers(1, &es.shadow_color_fb); glBindFramebuffer(GL_FRAMEBUFFER, es.shadow_color_fb);\n"
+        "                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, es.shadow_color, 0);\n"
+        "            }\n")
+    # GLSL constants: scale and the top row of the scaled frame.
+    text=once(text,'        pipeline.fragment.insert(end, "#define GX_EFB_TOP " + std::to_string(efb_height - 1) + "\\n#define GX_STRIP_TOP " +\n'
+                   '                                          std::to_string(efb_strip_height - 1) + "\\n");',
+        '        pipeline.fragment.insert(end, "#define GX_EFB_TOP " + std::to_string(efb_height - 1) + "\\n#define GX_STRIP_TOP " +\n'
+        '                                          std::to_string(efb_strip_height - 1) + "\\n" + efb_scale_glsl());')
+    text=once(text,"    std::string efb_size_glsl() const {\n",
+        "    std::string efb_scale_glsl() const {\n"
+        "        const int k = fb_efb::st().s;\n"
+        "        return \"#ifndef FB_S\\n#define FB_S \" + std::to_string(k) + \"\\n#define GX_EFB_TOP_HI \" + std::to_string(efb_height * k - 1) + \"\\n#endif\\n\";\n"
+        "    }\n"
+        "    std::string efb_size_glsl() const {\n")
+    text=once(text,'        return "const highp vec2 uEfb=vec2(" + std::to_string(efb_width) + ".0," + std::to_string(efb_height) + ".0);\\n";',
+        '        return efb_scale_glsl() + "const highp vec2 uEfb=vec2(" + std::to_string(efb_width) + ".0," + std::to_string(efb_height) + ".0);\\n";')
+    # Patterned clears index the 4x4 GX tile in native pixels.
+    text=once(text,"void main(){ivec2 p=ivec2(gl_FragCoord.xy);int i=((GX_EFB_TOP-p.y)&3)*4+(p.x&3);",
+        "void main(){ivec2 p=ivec2(gl_FragCoord.xy)/FB_S;int i=((GX_EFB_TOP-p.y)&3)*4+(p.x&3);")
+    # Display copy: the XFB texture and its viewport at s x size, sampling the scaled EFB.
+    text=once(text,"                glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, created.width, created.height);",
+        "                glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, created.width * fb_efb::st().s, created.height * fb_efb::st().s);")
+    text=once(text,"        glViewport(0, 0, texels, p.height);\n",
+        "        glViewport(0, 0, texels * (g.direct ? fb_efb::st().s : 1), p.height * (g.direct ? fb_efb::st().s : 1));\n")
+    text=once(text,"        glActiveTexture(GL_TEXTURE0);\n        glBindTexture(GL_TEXTURE_2D, g.color);\n        const bool taps",
+        "        glActiveTexture(GL_TEXTURE0);\n        ++fb_efb::st().raw; glBindTexture(GL_TEXTURE_2D, g.color); --fb_efb::st().raw;\n        const bool taps")
+    text=once(text," ivec2 p=ivec2(gl_FragCoord.xy);int x=uGeometry.x+p.x;int y=uGeometry.y+p.y;\n int top=((uFilter.w&1)!=0)?uGeometry.y:0;\n"
+                   " int bottom=((uFilter.w&2)!=0)?uGeometry.y+uGeometry.w-1:GX_EFB_TOP;\n"
+                   " vec3 sum=texelFetch(uImage,ivec2(x,GX_EFB_TOP-clamp(y-1,top,bottom)),0).rgb*float(uFilter.x)+\n"
+                   "          texelFetch(uImage,ivec2(x,GX_EFB_TOP-y),0).rgb*float(uFilter.y)+\n"
+                   "          texelFetch(uImage,ivec2(x,GX_EFB_TOP-clamp(y+1,top,bottom)),0).rgb*float(uFilter.z);",
+        " ivec2 p=ivec2(gl_FragCoord.xy);int x=uGeometry.x*FB_S+p.x;int y=uGeometry.y*FB_S+p.y;\n int top=((uFilter.w&1)!=0)?uGeometry.y*FB_S:0;\n"
+        " int bottom=((uFilter.w&2)!=0)?(uGeometry.y+uGeometry.w)*FB_S-1:GX_EFB_TOP_HI;\n"
+        " vec3 sum=texelFetch(uImage,ivec2(x,GX_EFB_TOP_HI-clamp(y-FB_S,top,bottom)),0).rgb*float(uFilter.x)+\n"
+        "          texelFetch(uImage,ivec2(x,GX_EFB_TOP_HI-y),0).rgb*float(uFilter.y)+\n"
+        "          texelFetch(uImage,ivec2(x,GX_EFB_TOP_HI-clamp(y+FB_S,top,bottom)),0).rgb*float(uFilter.z);")
+    text=once(text,'" highp vec2 p=vec2(uTaps.x+gl_FragCoord.x,uEfb.y-uTaps.y-gl_FragCoord.y)/uEfb;\\n"',
+        '" highp vec2 p=vec2(uTaps.x+gl_FragCoord.x/float(FB_S),uEfb.y-uTaps.y-gl_FragCoord.y/float(FB_S))/uEfb;\\n"')
+    # Presentation: the XFB texture is s x the frame the game describes.
+    text=once(text,"glUniform2f(g.fsr_easu_src, float(f.width), float(f.height));",
+        "glUniform2f(g.fsr_easu_src, float(f.width * fb_efb::st().s), float(f.height * fb_efb::st().s));")
+    text=once(text,"if(resident_rgb)glUniform1i(g.present_rgb_quality,fb_present_quality);\n            glUniform4i(resident_rgb ? g.present_rgb_source : g.present_source, f.width, f.height, 0, 0);",
+        "if(resident_rgb)glUniform1i(g.present_rgb_quality,fb_present_quality);\n"
+        "            glUniform4i(resident_rgb ? g.present_rgb_source : g.present_source, f.width * (resident_rgb ? fb_efb::st().s : 1), f.height * (resident_rgb ? fb_efb::st().s : 1), 0, 0);")
+    return text
+
+
 def main():
     source=ROOT/"research/gc-recomp/third_party/starlet"
     if subprocess.check_output(["git","-C",str(source),"rev-parse","HEAD"],text=True).strip()!="46e0dcd746d3d52cb914c0359209f33c73559b1c":
         raise ValueError("Unreviewed Starlet revision")
     out=PRIVATE/"shared-gx";out.mkdir(parents=True,exist_ok=True)
     records=[]
-    for name,relative in (("texture_copy.cpp","src/gx/texture_copy.cpp"),("texture.cpp","src/gx/texture.cpp"),("vertex.cpp","src/gx/vertex.cpp"),("renderer.cpp","src/gx/gles/renderer.cpp"),("program_cache.cpp","src/gx/gles/program_cache.cpp"),("direct.cpp","src/gx/direct.cpp"),("draw.cpp","src/gx/draw.cpp"),("gles_direct.cpp","src/gx/gles/direct.cpp"),("program_builder.cpp","src/gx/gles/program_builder.cpp")):
+    for name,relative in (("texture_copy.cpp","src/gx/texture_copy.cpp"),("texture.cpp","src/gx/texture.cpp"),("vertex.cpp","src/gx/vertex.cpp"),("renderer.cpp","src/gx/gles/renderer.cpp"),("program_cache.cpp","src/gx/gles/program_cache.cpp"),("direct.cpp","src/gx/direct.cpp"),("draw.cpp","src/gx/draw.cpp"),("gles_direct.cpp","src/gx/gles/direct.cpp"),("program_builder.cpp","src/gx/gles/program_builder.cpp"),("fast_shader.cpp","src/gx/fast_shader.cpp")):
         original=(source/relative).read_bytes()
         text=original.decode("utf-8").replace("\r\n","\n")
         if name=="texture_copy.cpp":
@@ -288,6 +383,14 @@ def main():
                 'if(resident_rgb)glUniform1i(g.present_rgb_quality,fb_present_quality);\n            glUniform4i(resident_rgb ? g.present_rgb_source : g.present_source, f.width, f.height, 0, 0);')
             text=once(text,"if(f==0){int v=((257*c.r+504*c.g+98*c.b+16000)/1000>>4)*17;d=ivec4(v);}",
                 "if(f==0){int v=((LUMINANCE!=0?(257*c.r+504*c.g+98*c.b+16000)/1000:c.r)>>4)*17;d=ivec4(v);}")
+            text=adapt_efb_scale_renderer(text)
+        elif name=="fast_shader.cpp":
+            # 0.8.27: range fog measures the distance from the fog centre in native EFB pixels.
+            text=once(text,"namespace starlet::gx {",
+                'extern "C" { int fb_efb_scale = 1; } // EFB scale (efb_scale.inc), set before the renderer starts\n'
+                "namespace starlet::gx {")
+            text=once(text,'abs(gl_FragCoord.x-uGxFogCenter)',
+                'abs(gl_FragCoord.x*" << std::to_string(fb_efb_scale > 1 ? 1.0 / fb_efb_scale : 1.0) << "-uGxFogCenter)')
         elif name=="program_cache.cpp":
             # Drivers without program binaries: programs linked before boot (program_pool.cpp).
             text=once(text,"namespace starlet::gx {\nnamespace {\nconstexpr char magic",
@@ -367,6 +470,8 @@ constexpr char magic''')
                 "        if (builder && builder->running() && !program_cache->contains(v, f) && !fb_shared_programs::known(v, f) &&\n"
                 "            !(p.requested && !builder->building(v, f))) {")
             text=once(text,"namespace starlet::gx {","bool fb_async_programs();\nnamespace starlet::gx {")
+            # 0.8.27: EFB scale wrappers (viewport/scissor/blits/reads of the EFB), see efb_scale.inc.
+            text=once(text,"namespace starlet::gx {",(ROOT/"full-runtime/efb_scale.inc").read_text(encoding="utf-8")+"namespace starlet::gx {")
             # 0.8.26: anisotropic filtering of mipmapped textures (Extra > Video > Filtro anisotropico).
             # fb_gx_anisotropy is the level the frontend allows (1 = off); it keys the sampler cache,
             # so a change takes effect on the next draws.

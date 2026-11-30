@@ -13,6 +13,7 @@
 #include <starlet/gx/gles/renderer.hpp>
 #include <GLES3/gl31.h>
 #include <cstdlib>
+extern "C" int fb_efb_scale;
 #include <atomic>
 #include <mutex>
 #include <string>
@@ -47,6 +48,8 @@ class NativeRenderer : public gcrt::GxRenderer {
     RendererTiming timing_;
     static starlet::gx::GlesLimits limits(bool compatibility, bool verify_textures) {
         starlet::gx::GlesLimits value;
+        // 0.8.27: internal resolution (efb_scale.inc); read before the renderer allocates the EFB.
+        if (const char* scale = std::getenv("FB_EFB_SCALE")) { const int s = std::atoi(scale); fb_efb_scale = s < 1 ? 1 : s > 3 ? 3 : s; }
         value.efb.height = 480;
         value.direct.shading = compatibility ? starlet::gx::DirectShading::fast : starlet::gx::DirectShading::exact;
         // Starlet's default hashes texture contents once per frame. Strict mode

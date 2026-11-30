@@ -558,8 +558,8 @@ static void runtime_main(void*) {
         padInitialize(&pads[3], HidNpadIdType_No4);
         for (int i = 0; i < 4; ++i) padUpdate(&pads[i]);
         fb_si_rumble_callback = apply_rumble;
-        gcrt::log("Lost Kingdoms II native port 0.8.26\n");
-        gcrt::log("BUILD inline_guest_access=1 gx_wake_on_wait=1 pc_sampler=2 shader_list_merge=1 exit_hold_ms=1500 deferred_efb=1 log_buffered=1 cheats=1 range_bias=approximate audio_drc=2pct audio_ring=fade5ms_resume60ms_drain6pct gpu_boost_option=1 skip_rejected=1 cylindrical=approximate shared_programs=1 program_limit=4096 disc_patch=1 language_option=1 texture_stats=1 async_shaders=opt-in system_load=1 thp_native=1 anisotropy=1 ui=roboto efb_snapshots=1 prewarm_duplicates=0 efb_margin=64x2 log_flush_thread=1 log_line_flush=0 profiler=opt-in\n");
+        gcrt::log("Lost Kingdoms II native port 0.8.27\n");
+        gcrt::log("BUILD inline_guest_access=1 gx_wake_on_wait=1 pc_sampler=2 shader_list_merge=1 exit_hold_ms=1500 deferred_efb=1 log_buffered=1 cheats=1 range_bias=approximate audio_drc=2pct audio_ring=fade5ms_resume60ms_drain6pct gpu_boost_option=1 skip_rejected=1 cylindrical=approximate shared_programs=1 program_limit=4096 disc_patch=1 language_option=1 texture_stats=1 async_shaders=opt-in system_load=1 thp_native=1 anisotropy=1 ui=roboto efb_scale=option efb_snapshots=1 prewarm_duplicates=0 efb_margin=64x2 log_flush_thread=1 log_line_flush=0 profiler=opt-in\n");
         gcrt::log("LOG_ARCHIVE previous=%s error=%d append=%d\n",archive.path.c_str(),archive.error,archive.error!=0);
     }
     const auto applet_type = appletGetAppletType();
@@ -618,6 +618,13 @@ static void runtime_main(void*) {
         setenv("FB_ASYNC_SHADERS","1",1);
         if(access("sdmc:/switch/lostkingdoms2/no-shader-prewarm.flag",F_OK)!=0)setenv("FB_SHADER_LIST","sdmc:/switch/lostkingdoms2/shader-cache/programs.list",1);
     }else unsetenv("FB_ASYNC_SHADERS");
+    // 0.8.27: internal resolution (Extra > Video > Resolucion interna), read when the EFB is allocated.
+    {
+        const unsigned scale = fb::extra_options().internal_scale;
+        setenv("FB_EFB_SCALE", std::to_string(scale < 1 ? 1 : scale > 3 ? 3 : scale).c_str(), 1);
+        gcrt::log("EFB_SCALE %ux (%ux%u internal; Extra > Video > Resolucion interna, applies at start)\n",
+            scale, 640 * scale, 528 * scale);
+    }
     auto* renderer = new SwitchRenderer;
     active_renderer = renderer;
     const unsigned queued_frames=access("sdmc:/switch/lostkingdoms2/two-frames.flag",F_OK)==0?2:fb::extra_options().gpu_frames;

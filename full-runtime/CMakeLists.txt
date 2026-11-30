@@ -12,9 +12,9 @@ set(STARLET_GLES ON CACHE BOOL "" FORCE)
 add_subdirectory("${FB_ROOT}/research/gc-recomp" upstream EXCLUDE_FROM_ALL)
 
 get_target_property(gx_sources starlet_gx SOURCES)
-list(FILTER gx_sources EXCLUDE REGEX "(^|/)(texture_copy|texture|vertex|direct|draw)\\.cpp$")
+list(FILTER gx_sources EXCLUDE REGEX "(^|/)(texture_copy|texture|vertex|direct|draw|fast_shader)\\.cpp$")
 set_property(TARGET starlet_gx PROPERTY SOURCES "${gx_sources}")
-target_sources(starlet_gx PRIVATE "${FB_ROOT}/private/shared-gx/texture_copy.cpp" "${FB_ROOT}/private/shared-gx/texture.cpp" "${FB_ROOT}/private/shared-gx/vertex.cpp" "${FB_ROOT}/private/shared-gx/direct.cpp" "${FB_ROOT}/private/shared-gx/draw.cpp")
+target_sources(starlet_gx PRIVATE "${FB_ROOT}/private/shared-gx/texture_copy.cpp" "${FB_ROOT}/private/shared-gx/texture.cpp" "${FB_ROOT}/private/shared-gx/vertex.cpp" "${FB_ROOT}/private/shared-gx/direct.cpp" "${FB_ROOT}/private/shared-gx/draw.cpp" "${FB_ROOT}/private/shared-gx/fast_shader.cpp")
 
 get_target_property(gles_sources starlet_gx_gles_objects SOURCES)
 list(FILTER gles_sources EXCLUDE REGEX "gles/(program_builder|renderer|program_cache|direct).cpp$")
