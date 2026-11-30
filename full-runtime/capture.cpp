@@ -37,6 +37,7 @@ extern "C" void fb_gx_stop(void);
 extern "C" void fb_gx_efb_frame_end(void);
 extern "C" void fb_gx_efb_stats(unsigned long long* out);
 extern "C" void fb_gx_shared_program_stats(unsigned long long* out);
+extern "C" void fb_gx_texture_stats(std::uint64_t* out);
 
 static void finish_capture() {
     gcrt::gx_drain();
@@ -102,6 +103,13 @@ public:
                 (unsigned long long)stats.direct.dropped_draws, (unsigned long long)stats.direct.unready_draws);
             {unsigned long long sp[4]={};fb_gx_shared_program_stats(sp);
              std::printf("SHARED_PROGRAMS copy=%u linked=%llu shared=%llu handoffs=%llu live=%llu\n",index,sp[0],sp[1],sp[2],sp[3]);}
+            {std::uint64_t t[66]={};fb_gx_texture_stats(t);std::uint64_t n=0,us=0,src=0,rgba=0;
+             for(int i=0;i<16;++i){n+=t[i];us+=t[16+i];src+=t[32+i];rgba+=t[48+i];}
+             std::printf("TEX_PERF copy=%u decodes=%llu decode_ms=%.1f source_KiB=%.0f rgba_KiB=%.0f uploads=%llu upload_ms=%.1f i4=%llu/%.1f i8=%llu/%.1f ia4=%llu/%.1f ia8=%llu/%.1f rgb565=%llu/%.1f rgb5a3=%llu/%.1f rgba8=%llu/%.1f ci4=%llu/%.1f ci8=%llu/%.1f cmpr=%llu/%.1f\n",
+                 index,(unsigned long long)n,us/1000.0,src/1024.0,rgba/1024.0,(unsigned long long)t[64],t[65]/1000.0,
+                 (unsigned long long)t[0],t[16]/1000.0,(unsigned long long)t[1],t[17]/1000.0,(unsigned long long)t[2],t[18]/1000.0,(unsigned long long)t[3],t[19]/1000.0,
+                 (unsigned long long)t[4],t[20]/1000.0,(unsigned long long)t[5],t[21]/1000.0,(unsigned long long)t[6],t[22]/1000.0,
+                 (unsigned long long)t[8],t[24]/1000.0,(unsigned long long)t[9],t[25]/1000.0,(unsigned long long)t[14],t[30]/1000.0);}
             const auto work=timing();
             std::printf("PRIMITIVE_WORK copy=%u commands=%llu groups=%llu vertices=%llu\n",index,
                 (unsigned long long)work.primitive_commands,(unsigned long long)work.draw_groups,(unsigned long long)work.vertices);

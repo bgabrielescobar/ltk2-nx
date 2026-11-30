@@ -335,6 +335,23 @@ constexpr char magic''')
         elif name=="gles_direct.cpp":
             # 0.8.13: programs with identical sources share one GL program (see shared_programs.inc).
             text=once(text,"namespace starlet::gx {",(ROOT/"full-runtime/shared_programs.inc").read_text(encoding="utf-8")+"namespace starlet::gx {")
+            # 0.8.20: per-format CPU decode time and GL upload time of new textures (TEX_PERF).
+            text=once(text,"namespace starlet::gx {",(ROOT/"full-runtime/texture_stats.inc").read_text(encoding="utf-8")+"namespace starlet::gx {")
+            text=once(text,"            const auto captured = capture_texture(state, static_cast<std::uint8_t>(map), memory, cmpr, {}, nullptr);\n            if (!captured) throw std::runtime_error(captured.message);\n",
+                "            const auto fb_decode_start = fb_texture_stats::now_us();\n"
+                "            const auto captured = capture_texture(state, static_cast<std::uint8_t>(map), memory, cmpr, {}, nullptr);\n"
+                "            if (!captured) throw std::runtime_error(captured.message);\n"
+                "            {\n"
+                "                std::uint64_t rgba = 0; for (const auto& level : captured.snapshot->levels()) rgba += level.rgba.size();\n"
+                "                fb_texture_stats::decoded(unsigned(d.format), fb_texture_stats::now_us() - fb_decode_start,\n"
+                "                    captured.snapshot->source_bytes_read(), rgba);\n"
+                "            }\n")
+            text=once(text,'            sync_stats::Task timed("seg: texture upload");\n',
+                '            sync_stats::Task timed("seg: texture upload");\n            const auto fb_upload_start = fb_texture_stats::now_us();\n')
+            text=once(text,"            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, static_cast<GLint>(levels.size() - 1));\n        });\n        stats.texture_bytes += entry.bytes;",
+                "            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, static_cast<GLint>(levels.size() - 1));\n"
+                "            fb_texture_stats::uploaded(fb_texture_stats::now_us() - fb_upload_start);\n"
+                "        });\n        stats.texture_bytes += entry.bytes;")
             text=once(text,"        bool uniform_chain_valid = false; // GL thread; a skipped record breaks its delta chain.",
                 "        bool uniform_chain_valid = false; // GL thread; a skipped record breaks its delta chain.\n"
                 "        // A shared GL program's uniforms were set by another Program: upload all of them again.\n"

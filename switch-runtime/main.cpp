@@ -43,6 +43,7 @@ extern "C" void fb_gx_efb_stats(unsigned long long* out);
 extern "C" unsigned long long fb_gx_range_bias_count(unsigned* last6);
 extern "C" unsigned long long fb_gx_cylindrical_count();
 extern "C" void fb_gx_shared_program_stats(unsigned long long* out);
+extern "C" void fb_gx_texture_stats(std::uint64_t* out);
 
 static fb::PcSampler pc_sampler;
 static fb::GameCheats game_cheats;
@@ -537,8 +538,8 @@ static void runtime_main(void*) {
         padInitialize(&pads[3], HidNpadIdType_No4);
         for (int i = 0; i < 4; ++i) padUpdate(&pads[i]);
         fb_si_rumble_callback = apply_rumble;
-        gcrt::log("Lost Kingdoms II native port 0.8.19\n");
-        gcrt::log("BUILD inline_guest_access=1 gx_wake_on_wait=1 pc_sampler=2 shader_list_merge=1 exit_hold_ms=1500 deferred_efb=1 log_buffered=1 cheats=1 range_bias=approximate audio_drc=2pct audio_ring=fade5ms_resume60ms_drain6pct gpu_boost_option=1 skip_rejected=1 cylindrical=approximate shared_programs=1 program_limit=4096 disc_patch=1 language_option=1 efb_snapshots=1 prewarm_duplicates=0 efb_margin=64x2 log_flush_thread=1 log_line_flush=0 profiler=opt-in\n");
+        gcrt::log("Lost Kingdoms II native port 0.8.20\n");
+        gcrt::log("BUILD inline_guest_access=1 gx_wake_on_wait=1 pc_sampler=2 shader_list_merge=1 exit_hold_ms=1500 deferred_efb=1 log_buffered=1 cheats=1 range_bias=approximate audio_drc=2pct audio_ring=fade5ms_resume60ms_drain6pct gpu_boost_option=1 skip_rejected=1 cylindrical=approximate shared_programs=1 program_limit=4096 disc_patch=1 language_option=1 texture_stats=1 efb_snapshots=1 prewarm_duplicates=0 efb_margin=64x2 log_flush_thread=1 log_line_flush=0 profiler=opt-in\n");
         gcrt::log("LOG_ARCHIVE previous=%s error=%d append=%d\n",archive.path.c_str(),archive.error,archive.error!=0);
     }
     const auto applet_type = appletGetAppletType();
@@ -889,6 +890,25 @@ static void run_guest_boot(SwitchRenderer* renderer, bool strict_textures, bool 
                 if (sp[0] != last_sp[0] || sp[1] != last_sp[1] || sp[2] != last_sp[2])
                     gcrt::log("SHARED_PROGRAMS linked=%llu shared=%llu handoffs=%llu live=%llu\n", sp[0] - last_sp[0], sp[1] - last_sp[1], sp[2] - last_sp[2], sp[3]);
                 for (int i = 0; i < 4; ++i) last_sp[i] = sp[i];
+                // New textures: CPU decode per GX format (GX thread) and GL upload (GL thread).
+                static std::uint64_t last_tex[66] = {};
+                std::uint64_t tex[66] = {};
+                fb_gx_texture_stats(tex);
+                if (tex[64] != last_tex[64]) {
+                    static const char* names[16] = {"i4","i8","ia4","ia8","rgb565","rgb5a3","rgba8","f7","ci4","ci8","ci14","f11","f12","f13","cmpr","f15"};
+                    char formats[512]; std::size_t at = 0; std::uint64_t count = 0, us = 0, source = 0, rgba = 0;
+                    for (int i = 0; i < 16; ++i) {
+                        const auto n = tex[i] - last_tex[i]; if (!n) continue;
+                        const auto t = tex[16 + i] - last_tex[16 + i];
+                        count += n; us += t; source += tex[32 + i] - last_tex[32 + i]; rgba += tex[48 + i] - last_tex[48 + i];
+                        if (at < sizeof formats - 48) at += std::snprintf(formats + at, sizeof formats - at, " %s=%llu/%.1fms", names[i], (unsigned long long)n, double(t) / 1000);
+                    }
+                    formats[at] = 0;
+                    gcrt::log("TEX_PERF decodes=%llu decode_ms=%.1f source_KiB=%.0f rgba_KiB=%.0f uploads=%llu upload_ms=%.1f%s\n",
+                        (unsigned long long)count, double(us) / 1000, double(source) / 1024, double(rgba) / 1024,
+                        (unsigned long long)(tex[64] - last_tex[64]), double(tex[65] - last_tex[65]) / 1000, formats);
+                }
+                for (int i = 0; i < 66; ++i) last_tex[i] = tex[i];
             }
             // The log is fully buffered; the flush thread writes it (one SD write per report).
             request_log_flush();

@@ -11,10 +11,10 @@ from common import ROOT, PRIVATE, checked_dol, digest, write_json
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", default="0.8.19")
+    parser.add_argument("--version", default="0.8.20")
     parser.add_argument("--capture-log", type=Path, default=PRIVATE / "captures/profile_3d_081/run.log")
     parser.add_argument("--prewarm-log", type=Path, default=PRIVATE / "validation-0.4.0/session2/capture.log")
-    parser.add_argument("--programs-list", type=Path, default=PRIVATE / "shader-lists/programs-base-0.8.19.list")
+    parser.add_argument("--programs-list", type=Path, default=PRIVATE / "shader-lists/programs-base-0.8.20.list")
     parser.add_argument("--estimated-progress", type=int, default=96)
     args = parser.parse_args()
     if not re.fullmatch(r"\d+\.\d+\.\d+", args.version):
@@ -159,6 +159,7 @@ def main():
             "0.8.15 replaces SDL's queue with a callback ring buffer (5 ms fade-out when it runs dry, silence until a 60 ms cushion, 5 ms fade-in; backlog over 150 ms drains at up to 6 % instead of being cleared) to remove pops during frame drops",
             "0.8.16 adds a disc file overlay (sdmc:/switch/lostkingdoms2/patch/files/<disc path> replaces that file through a patched in-memory FST; DISC_PATCH log lines) and a Spanish test patch: intro and stage 1 dialogue translated, and ten unused hiragana glyphs of the font page redrawn as a e i o u with acute accents, n with tilde, inverted ? and !, N with tilde and u with dieresis; checked on the host capture",
             "0.8.17 ships the full Spanish overlay: every rune.pdm text block except proper card, combo and attack names (places, items, regions, titles, Memory Card, menus, help, card and enemy descriptions, combos, skills) and the dialogue of every stage file (s01-s27, s40, s50-s69); stage records keep their size, rune.pdm's text section is rebuilt; built by scripts/lk2_spanish.py from private/translation/es/*.tsv",
+            "0.8.20 adds TEX_PERF (texture_stats.inc via prepare_gx.py): CPU decode time per GX format on the GX thread and GL upload time; host soak (140 s, stage 1 combat): 788 decodes, 237.5 ms decode (i8 135 ms, cmpr 93 ms) and 94 ms upload, so GPU texture decoding is not expected to remove the remaining load dips; console numbers pending",
             "0.8.19 adds Extra > Idioma (Espanol/English, saved as spanish= in extra.ini): English sets GCRT_DISC_PATCH_OFF=1 before the disc opens so the overlay is skipped; the FST is patched before boot, so the change applies on the next start (LANGUAGE log line); test_extra_options covers toggle and persistence",
             "0.8.18 fixes a hang when a stage dialogue opened (0.8.17 physical log: game kept rendering but froze at a stage 1 door): 0.8.17 padded each stage record's text area to its end, overwriting a 24-byte footer (ffff, zeros, record index) after the original padding; lk2_stage_text.py now writes only over the original text, NUL and space padding, and all 1867 records keep their footer bytes",
             "16/16 portable runtime unit tests pass (including ASan/UBSan memory-coherence and ram-tracking) + 3-core host combat soak confirmed 0 errors, 0 dropped draws, and pi_cause() eliminated from Core 0 hot path",
@@ -216,6 +217,8 @@ def main():
 
     (release / "LEEME.txt").write_text(
         f"Lost Kingdoms II Switch Port {args.version} (GR2E52 USA rev0)\n\n"
+        "NOVEDADES EN 0.8.20:\n"
+        "- Diagnostico: el log mide cuanto cuesta preparar cada textura nueva (TEX_PERF).\n\n"
         "NOVEDADES EN 0.8.19:\n"
         "- Extra (+ y -) > Idioma: Espanol o English. Se aplica al reiniciar el juego.\n\n"
         "NOVEDADES EN 0.8.18:\n"
