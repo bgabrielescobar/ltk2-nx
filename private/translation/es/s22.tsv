@@ -1,0 +1,23 @@
+0		Has obtenido una botella.
+1		Echas un poco del líquido negro \nen tu botella.
+2		Aquí burbujea un líquido negro y \nviscoso. Parece aceite.
+3		No puedes mover la palanca. \nParece atascada.
+4		Untas el líquido negro en la \npalanca. Ahora puedes moverla.
+5	Voz de hombre	¡Oigan! \n¡Alguien! \n¡Sáquenme de aquí!\n\nMe metí en la cueva para escapar de \nunos monstruos, pero ahora no \npuedo salir. ¡Auxilio!\n
+6	Desconocido	Uran imghu Isamat...
+7		Has encontrado la Piedra Rúnica \nEbin.
+8	Desconocido	¡Estoy salvado! \n¡Ay, gracias!
+9	Desconocido	Me llamo Jarvi. \nEstudio a las hadas.
+10	Jarvi	Vine al desierto a buscarlas, \npero parece que no estoy hecho \npara estas cosas...
+11	Jarvi	Yo... Supongo que no... \nPareces una aventurera veterana...
+12	Jarvi	¿Estarías dispuesta a atrapar \nalgunas Hadas Rojas para mí?\n\n\nLas rojas son bastante amigables; \nno tendrías que hacer nada \nuna vez atrapadas.
+13	Jarvi	Te daría cartas a cambio de las \nhadas. Tengo algunas bastante \nraras...\n\nBueno, ¿qué dices?\n\n\n
+14	Jarvi	Vivo en las afueras de Kadishu. \nVisítame si puedes.\n
+15	Jarvi	Si atrapas Hadas Rojas, \ntráemelas, por favor. \nVivo en Kadishu.
+16		¿Activar el interruptor de \nPotenciador Mágico?\n Sí\n No
+17		El interruptor está activado.\n\n\n\n#YNota: Ahora podrás usar los \nPotenciadores Mágicos donde los haya. \nA la derecha se muestra un \nPotenciador Mágico.\nAl transformarte en otra criatura, \npuedes alargar el tiempo de \ntransformación si te detienes en \nun Potenciador Mágico.##
+18	Hada Roja	¿No es un día precioso?
+19	Hada Roja	¿Viniste a ver las ruinas?
+20	Hada Roja	¿Has oído de las criaturas que \nestán creando los Kendarie?\n\n\nNo se lo digas a nadie, \npero los Kendarie las llaman \n"máquinas". ¡Se mueven chistoso!\n
+21	Hada Roja	Puedes combinar 2 cartas de Momia \ncon 1 de Esfinge... \n¿Lo sabías?
+22	Hada Roja	¿Sabías que tu nivel de habilidad \npuede bajar, además de subir?\n\n\nCuando subes la habilidad en un \natributo, la de los demás \natributos baja un \npoco.

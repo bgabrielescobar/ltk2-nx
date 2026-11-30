@@ -1,0 +1,28 @@
+1	Victor	Debe haber una llave en algún lugar \nde estas cuevas que abra esta puerta.\n\n\nVe a ver si la encuentras.\n\n\n
+2	Compañero	¿Sol? Se adelantó a revisar. \nConociéndolo, seguro ya está \npeleando con algún monstruo.\n\nEs un tipo raro, ¿no? \nEs bueno con la espada, pero no \nle importa el botín...\n\nMe pregunto por qué está aquí. \n¡Nadie se mete en este oficio \nporque le parezca divertido!\n
+3	Compañero	Esta cerradura parece rota.\n\n\n\nApuesto a que lo único que podría \nabrir esta puerta sería uno de \nesos monstruos enormes.
+4	Compañero	Ya sé que el Jefe habló de llaves y \ntodo, pero ¿de verdad crees que \nlas dejarían tiradas por ahí?
+5	Compañero	¿De verdad crees que hacen Piedras \nRúnicas en este lugar?\n\n\nDebería haber mucha gente, \nmáquinas y cosas... Pero no hay \nnada. \nSolo túneles vacíos...
+6	Compañero	¿Oíste eso? \n¿Ese gemido raro? \nVenía de allá abajo.\n\n¿Crees que es el sonido de las \nPiedras Rúnicas fabricándose?\n\n
+7	Compañero	Vi unas luces flotando del \notro lado de la puerta. \n¿Qué demonios serán?\n
+8	Compañero	Oye, Tara... Si ves Piedras Rúnicas \ntiradas por ahí, ¿me consigues una? \n\n\nNo me importa si es la más barata \ndel mundo, ¡la acepto! Siempre \nquise tener una para mí \nsolo...
+9	Victor	¿Qué es eso de que ya no quieres \nser ladrona?\n\n\n¿Quieres dejar la Banda del \nEscorpión?\n Sí\n No
+10	Victor	¡No seas tonta! \nNadie se va a menos que yo lo diga. \n¡Y no lo digo!\n\nNo lo olvides... Yo te salvé. \nTe adopté cuando estabas sola y \nmuerta de hambre. ¿Cómo puedes \nolvidar todo lo que hice por ti?
+11	Victor	Eso es, \nclaro que no quieres irte. \n¡Lo sabía!\n\nSomos tu familia, Tara. \nCreciste como parte de la Banda \ndel Escorpión.\n\nNo puedes abandonar a tu familia, \n¿verdad? Claro que no. Nadie deja \nla Banda del Escorpión...\n
+12	Sol	¿Qué opinas de este lugar?\n\n\n\n¿No te parece raro que no haya \nguardias? Las Piedras Rúnicas \nvalen muchísimo, ¿no?\n\nTengo un mal presentimiento. \nCasi creo que deberíamos dar \nla vuelta...\n
+13	Sol	Ah, sí... Encontré esta carta \nhace rato... \n\n\nAquí tienes, si la quieres. \nNo es que yo pueda usarla, jeje.\n\n
+14		Has obtenido una carta de Gólem \nde Piedra.\n\n\n#YNOTA: Al usar una carta de \nTransformación, tu personaje toma \nla forma de la criatura.\n\nPulsa los botones #<A> #Yy #<B> #Ypara \nusar los ataques de la criatura \nmientras estás transformada.\n\nPulsa el botón #<Y> #Ypara cancelar la \ntransformación y volver a tu \nforma normal.##\n
+15	Victor	¡Ay! ¡Ayúdenme!
+16	Compañero	¡Aaaah!
+17	Compañero	¡¿Qué hacen Sol y tú?! \n¡Se supone que deben alejar a esos \nmalditos monstruos!
+18	Compañero	¡Auxilio!
+19	Compañero	¡¿Qué pasa, Tara?!
+20	Victor	¡¿Pero qué...?!\n¿Tara?
+21	Victor	Oí que algunas Maestras Rúnicas \npodían cambiar de forma, \npero nunca pensé... \n
+22	Victor	Bueno, no tiene caso quedarse \nboquiabierto, sigamos...\n\n
+24	Hada Roja	Hay algo muy malo en estas \ncuevas. Yo que tú no seguiría.
+25	Hada Roja	Seguro no sabías que puedes usar \nuna carta de Monje Marino y una de \nDesollador Mental juntas...\n\nSi quieres recuperar un montón de \ncartas usadas de golpe, deberías \nprobarlo... \n
+26	Hada Roja	Oí que hay tres tipos de \ncriaturas de Transformación.\n\n\nEl primero es el de Fuerza, \ncomo el Gólem de Piedra. Úsalo si \nquieres hacer pedazos \nalgo.\nEl segundo son los Saltadores. \nSirven cuando solo necesitas \npasar un obstáculo o bajar \na un lugar más bajo.\nLos mejores son los Voladores. \nSi quieres cruzar un lago o un \nbarranco, más te vale tener \nuno de esos.
+27	Hada Roja	¡Sé algo del tiempo de \ntransformación que tú no!\n\n\nSi atacas o recibes daño mientras \nestás transformada, la \ntransformación durará menos de \nlo normal.
+28	Hada Roja	Qué... frío... Alas... Congeladas...
+29		Sientes que la compuerta se mueve.

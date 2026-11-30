@@ -1,0 +1,375 @@
+"""Reviewed Starlet copy-format adaptations; keep the pinned checkout pristine."""
+from pathlib import Path
+import hashlib
+import json
+import subprocess
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
+from common import ROOT,PRIVATE
+
+
+def once(text,old,new):
+    if text.count(old)!=1:raise ValueError("GX patch site changed: "+old[:70])
+    return text.replace(old,new,1)
+
+
+def main():
+    source=ROOT/"research/gc-recomp/third_party/starlet"
+    if subprocess.check_output(["git","-C",str(source),"rev-parse","HEAD"],text=True).strip()!="46e0dcd746d3d52cb914c0359209f33c73559b1c":
+        raise ValueError("Unreviewed Starlet revision")
+    out=PRIVATE/"shared-gx";out.mkdir(parents=True,exist_ok=True)
+    records=[]
+    for name,relative in (("texture_copy.cpp","src/gx/texture_copy.cpp"),("texture.cpp","src/gx/texture.cpp"),("vertex.cpp","src/gx/vertex.cpp"),("renderer.cpp","src/gx/gles/renderer.cpp"),("program_cache.cpp","src/gx/gles/program_cache.cpp"),("direct.cpp","src/gx/direct.cpp"),("draw.cpp","src/gx/draw.cpp"),("gles_direct.cpp","src/gx/gles/direct.cpp")):
+        original=(source/relative).read_bytes()
+        text=original.decode("utf-8").replace("\r\n","\n")
+        if name=="texture_copy.cpp":
+            text=once(text,"        (p.format <= 1 && !p.depth && !p.luminance) ||\n", "")
+            text=once(text,"const unsigned v = intensity(c) >> 4;", "const unsigned v = (p.luminance ? intensity(c) : c[0]) >> 4;")
+            text=once(text,"const unsigned v = (intensity(c) >> 4) * 17;", "const unsigned v = ((p.luminance ? intensity(c) : c[0]) >> 4) * 17;")
+        elif name=="texture.cpp":
+            text=once(text,'    if (d.sampler.min_lod_sixteenths > d.sampler.max_lod_sixteenths ||\n        d.sampler.max_lod_sixteenths > 160 || (aniso != 0 && !d.sampler.edge_lod))\n        return failure(TextureError::unsupported_state, "invalid LOD range or diagonal anisotropy");',
+                '    // GX compares max before min: max wins when the programmed range is reversed.\n'
+                '    d.sampler.min_lod_sixteenths = std::min(d.sampler.min_lod_sixteenths, d.sampler.max_lod_sixteenths);\n'
+                '    // All eight bits of max LOD are legal. Decoding stops at the 1x1 level;\n'
+                '    // non-mip filters allocate/read only the base image. Preserve sampler controls\n'
+                '    // here; exact planners still reject anisotropy they cannot implement.')
+        elif name=="vertex.cpp":
+            old='    if (layout.normal.mode == AttributeMode::none || !layout.stride || !draw.vertices.data) return 0;'
+            text=once(text,old,old+'\n'
+                '    if (draw.merged()) {\n'
+                '        // Later runs follow three-byte headers, not a flat vertex stride.\n'
+                '        for (unsigned r = draw.run_count; r-- > 0;) {\n'
+                '            const auto& run = draw.runs[r];\n'
+                '            const std::size_t bytes = std::size_t(run.vertex_count) * layout.stride;\n'
+                '            if (run.offset > draw.vertices.size || bytes > draw.vertices.size - run.offset) return 0;\n'
+                '            Draw single = draw;\n'
+                '            single.primitive = run.primitive; single.vertex_count = run.vertex_count;\n'
+                '            single.vertices = {draw.vertices.data + run.offset, bytes};\n'
+                '            single.runs = nullptr; single.run_count = 0;\n'
+                '            if (const unsigned count = capture_normal(state, single, memory, latch)) return count;\n'
+                '        }\n'
+                '        return 0;\n'
+                '    }')
+        elif name=="renderer.cpp":
+            begin=text.index('void GlesRenderer::clear(std::array<std::uint8_t, 3> color) {')
+            end=text.index('void GlesRenderer::clear_efb(',begin)
+            clear=text[begin:end]
+            clear=once(clear,'    try {','    g.execute([&g, color] {\n    try {')
+            clear=once(clear,'    } catch (...) { g.failed = true; throw; }\n}',
+                '    } catch (...) { g.failed = true; throw; }\n    }, false, true);\n}')
+            text=text[:begin]+clear+text[end:]
+            begin=text.index('std::vector<std::uint8_t> GlesRenderer::readback() {')
+            end=text.index('// Diagnostic counters;',begin)
+            readback=text[begin:end]
+            readback=once(readback,'        g.settle_clear();','        g.execute([&] {')
+            readback=once(readback,'        gl_check("EFB readback"); return pixels;',
+                '        gl_check("EFB readback");\n        }, true); return pixels;')
+            text=text[:begin]+readback+text[end:]
+            text=once(text,'// Diagnostic counters; with a submission thread running they are read unsynchronized.',
+                '// Diagnostic counters are copied on the GL thread with the owner waiting.')
+            text=once(text,'    auto result = impl_->stats;','    GlesStats result;\n    impl_->execute([&] {\n    result = impl_->stats;')
+            text=once(text,'    if (impl_->direct) result.direct = impl_->direct->stats();\n    return result;',
+                '    if (impl_->direct) result.direct = impl_->direct->stats();\n    }, true, true);\n    return result;')
+            text=once(text,'namespace starlet::gx {','#include "presentation_options.h"\nnamespace starlet::gx {')
+            text=once(text,'if (g.presented == next) return false;','if (g.presented == next && !fb_force_presentation) return false;')
+            text=once(text,
+                '    const long across = g.limits.aspect_width, down = g.limits.aspect_height;\n'
+                '    const int w = int(std::min<long>(width, height * across / down)), h = int(w * down / across),',
+                '    const long across = fb_present_widescreen ? 16 : g.limits.aspect_width, down = fb_present_widescreen ? 9 : g.limits.aspect_height;\n'
+                '    const int w = int(std::min<long>(width, height * across / down)), h = int(w * down / across),')
+            text=once(text,'GLuint copy_rgb_program = 0, present_rgb_program = 0, copy_rgb_taps_program = 0;',
+                'GLuint copy_rgb_program = 0, present_rgb_program = 0, copy_rgb_taps_program = 0;\n'
+                '    GLuint fsr_easu_program = 0, fsr_rcas_program = 0, fsr_fbo = 0, fsr_tex = 0;\n'
+                '    GLint fsr_easu_src = -1, fsr_easu_dst = -1, fsr_rcas_sharp = -1;\n'
+                '    int fsr_w = 0, fsr_h = 0;')
+            text=once(text,'if (present_rgb_program) glDeleteProgram(present_rgb_program);',
+                'if (present_rgb_program) glDeleteProgram(present_rgb_program);\n'
+                '        if (fsr_easu_program) glDeleteProgram(fsr_easu_program);\n'
+                '        if (fsr_rcas_program) glDeleteProgram(fsr_rcas_program);\n'
+                '        if (fsr_tex) glDeleteTextures(1, &fsr_tex);\n'
+                '        if (fsr_fbo) glDeleteFramebuffers(1, &fsr_fbo);')
+            text=once(text,'glUseProgram(resident_rgb ? g.present_rgb_program : g.present_program);',
+                'if (resident_rgb && fb_present_quality == 3 && w > 0 && h > 0 && g.fsr_easu_program && g.fsr_rcas_program) {\n'
+                '                if (!g.fsr_fbo) glGenFramebuffers(1, &g.fsr_fbo);\n'
+                '                if (!g.fsr_tex) glGenTextures(1, &g.fsr_tex);\n'
+                '                if (g.fsr_w != w || g.fsr_h != h) {\n'
+                '                    glBindTexture(GL_TEXTURE_2D, g.fsr_tex);\n'
+                '                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);\n'
+                '                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);\n'
+                '                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);\n'
+                '                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);\n'
+                '                    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);\n'
+                '                    glBindFramebuffer(GL_FRAMEBUFFER, g.fsr_fbo);\n'
+                '                    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g.fsr_tex, 0);\n'
+                '                    g.fsr_w = w; g.fsr_h = h;\n'
+                '                }\n'
+                '                glBindFramebuffer(GL_FRAMEBUFFER, g.fsr_fbo);\n'
+                '                glViewport(0, 0, w, h);\n'
+                '                glBindTexture(GL_TEXTURE_2D, xfb->texture);\n'
+                '                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);\n'
+                '                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);\n'
+                '                glUseProgram(g.fsr_easu_program);\n'
+                '                glUniform2f(g.fsr_easu_src, float(f.width), float(f.height));\n'
+                '                glUniform2f(g.fsr_easu_dst, float(w), float(h));\n'
+                '                glDrawArrays(GL_TRIANGLES, 0, 3);\n'
+                '                glBindFramebuffer(GL_FRAMEBUFFER, 0);\n'
+                '                glViewport(left, bottom, w, h);\n'
+                '                glBindTexture(GL_TEXTURE_2D, g.fsr_tex);\n'
+                '                glUseProgram(g.fsr_rcas_program);\n'
+                '                glUniform1f(g.fsr_rcas_sharp, 0.8408964f);\n'
+                '                glDrawArrays(GL_TRIANGLES, 0, 3);\n'
+                '            } else {\n'
+                '            if(resident_rgb) {\n'
+                '                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,fb_present_quality?GL_LINEAR:GL_NEAREST);\n'
+                '                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,fb_present_quality?GL_LINEAR:GL_NEAREST);\n'
+                '            }\n'
+                '            glUseProgram(resident_rgb ? g.present_rgb_program : g.present_program);')
+            text=once(text,'glUniform4i(resident_rgb ? g.present_rgb_destination : g.present_destination, left, bottom, w, h);\n            glDrawArrays(GL_TRIANGLES, 0, 3);',
+                'glUniform4i(resident_rgb ? g.present_rgb_destination : g.present_destination, left, bottom, w, h);\n            glDrawArrays(GL_TRIANGLES, 0, 3);\n            }')
+            text=once(text,'in highp vec2 vSource;','in highp vec2 vSource;\nuniform highp int uQuality;')
+            text=once(text,' color=vec4(texture(uImage,vSource).rgb,1.0);',
+                ' vec3 c=texture(uImage,vSource).rgb;\n if(uQuality==2){vec2 d=1.0/vec2(textureSize(uImage,0));\n vec3 n=0.25*(texture(uImage,vSource+vec2(d.x,0)).rgb+texture(uImage,vSource-vec2(d.x,0)).rgb+texture(uImage,vSource+vec2(0,d.y)).rgb+texture(uImage,vSource-vec2(0,d.y)).rgb);c=clamp(c+0.25*(c-n),0.0,1.0);}\n color=vec4(c,1.0);')
+            text=once(text,'present_rgb_destination = -1;', 'present_rgb_destination = -1, present_rgb_quality = -1;')
+            text=once(text,'present_rgb_destination = glGetUniformLocation(present_rgb_program, "uDestination");',
+                'present_rgb_destination = glGetUniformLocation(present_rgb_program, "uDestination");\n'
+                '        present_rgb_quality = glGetUniformLocation(present_rgb_program, "uQuality");\n'
+                '        {\n'
+                '            GlesDrawPipeline easu;\n'
+                '            easu.vertex = "#version 310 es\\nout highp vec2 vUv;\\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0.0,1.0);vUv=vec2(p.x,1.0-p.y);}";\n'
+                '            easu.fragment = R"FSR1(#version 310 es\n'
+                'precision highp float;\n'
+                'uniform sampler2D uImage;\n'
+                'uniform vec2 uSrcSize;\n'
+                'uniform vec2 uDstSize;\n'
+                'in vec2 vUv;\n'
+                'layout(location=0) out vec4 color;\n'
+                'vec3 tap(ivec2 p, ivec2 mx){ return texelFetch(uImage, clamp(p, ivec2(0), mx), 0).rgb; }\n'
+                'float luma(vec3 c){ return c.b * 0.5 + (c.r * 0.5 + c.g); }\n'
+                'void fsrDir(inout vec2 dir, inout float len, vec2 pp, bool biS, bool biT, bool biU, bool biV, float lA, float lB, float lC, float lD, float lE){\n'
+                '    float w = 0.0;\n'
+                '    if(biS) w = (1.0 - pp.x) * (1.0 - pp.y);\n'
+                '    if(biT) w = pp.x * (1.0 - pp.y);\n'
+                '    if(biU) w = (1.0 - pp.x) * pp.y;\n'
+                '    if(biV) w = pp.x * pp.y;\n'
+                '    float dc = lD - lC;\n'
+                '    float cb = lC - lB;\n'
+                '    float lenX = max(abs(dc), abs(cb));\n'
+                '    lenX = (lenX > 0.0) ? (1.0 / lenX) : 0.0;\n'
+                '    float dirX = lD - lB;\n'
+                '    dir.x += dirX * w;\n'
+                '    lenX = clamp(abs(dirX) * lenX, 0.0, 1.0);\n'
+                '    lenX *= lenX;\n'
+                '    len += lenX * w;\n'
+                '    float ec = lE - lC;\n'
+                '    float ca = lC - lA;\n'
+                '    float lenY = max(abs(ec), abs(ca));\n'
+                '    lenY = (lenY > 0.0) ? (1.0 / lenY) : 0.0;\n'
+                '    float dirY = lE - lA;\n'
+                '    dir.y += dirY * w;\n'
+                '    lenY = clamp(abs(dirY) * lenY, 0.0, 1.0);\n'
+                '    lenY *= lenY;\n'
+                '    len += lenY * w;\n'
+                '}\n'
+                'void fsrTap(inout vec3 aC, inout float aW, vec2 off, vec2 dir, vec2 len, float lob, float clp, vec3 c){\n'
+                '    vec2 v = vec2(off.x * dir.x + off.y * dir.y, off.x * (-dir.y) + off.y * dir.x) * len;\n'
+                '    float d2 = min(dot(v, v), clp);\n'
+                '    float wB = 0.4 * d2 - 1.0;\n'
+                '    float wA = lob * d2 - 1.0;\n'
+                '    wB *= wB; wA *= wA;\n'
+                '    wB = 1.5625 * wB - 0.5625;\n'
+                '    float w = wB * wA;\n'
+                '    aC += c * w; aW += w;\n'
+                '}\n'
+                'void main(){\n'
+                '    vec2 pp = vUv * uSrcSize - 0.5;\n'
+                '    vec2 fp = floor(pp);\n'
+                '    pp -= fp;\n'
+                '    ivec2 ip = ivec2(fp);\n'
+                '    ivec2 mx = ivec2(uSrcSize) - 1;\n'
+                '    vec3 b = tap(ip + ivec2(0,-1), mx), c = tap(ip + ivec2(1,-1), mx);\n'
+                '    vec3 e = tap(ip + ivec2(-1,0), mx), f = tap(ip + ivec2(0,0), mx), g = tap(ip + ivec2(1,0), mx), h = tap(ip + ivec2(2,0), mx);\n'
+                '    vec3 i = tap(ip + ivec2(-1,1), mx), j = tap(ip + ivec2(0,1), mx), k = tap(ip + ivec2(1,1), mx), l = tap(ip + ivec2(2,1), mx);\n'
+                '    vec3 n = tap(ip + ivec2(0,2), mx), o = tap(ip + ivec2(1,2), mx);\n'
+                '    float bL=luma(b), cL=luma(c), eL=luma(e), fL=luma(f), gL=luma(g), hL=luma(h);\n'
+                '    float iL=luma(i), jL=luma(j), kL=luma(k), lL=luma(l), nL=luma(n), oL=luma(o);\n'
+                '    vec2 dir = vec2(0.0); float len = 0.0;\n'
+                '    fsrDir(dir, len, pp, true, false, false, false, bL, eL, fL, gL, jL);\n'
+                '    fsrDir(dir, len, pp, false, true, false, false, cL, fL, gL, hL, kL);\n'
+                '    fsrDir(dir, len, pp, false, false, true, false, fL, iL, jL, kL, nL);\n'
+                '    fsrDir(dir, len, pp, false, false, false, true, gL, jL, kL, lL, oL);\n'
+                '    float dirR = dot(dir, dir);\n'
+                '    bool zro = dirR < (1.0 / 32768.0);\n'
+                '    dir = zro ? vec2(1.0, 0.0) : dir * inversesqrt(dirR);\n'
+                '    len *= 0.5; len *= len;\n'
+                '    float stretch = (dir.x*dir.x + dir.y*dir.y) / max(abs(dir.x), abs(dir.y));\n'
+                '    vec2 len2 = vec2(1.0 + (stretch - 1.0) * len, 1.0 - 0.5 * len);\n'
+                '    float lob = 0.5 + ((1.0 / 4.0 - 0.04) - 0.5) * len;\n'
+                '    float clp = 1.0 / lob;\n'
+                '    vec3 min4 = min(min(f, g), min(j, k));\n'
+                '    vec3 max4 = max(max(f, g), max(j, k));\n'
+                '    vec3 aC = vec3(0.0); float aW = 0.0;\n'
+                '    fsrTap(aC, aW, vec2(0.0,-1.0)-pp, dir, len2, lob, clp, b);\n'
+                '    fsrTap(aC, aW, vec2(1.0,-1.0)-pp, dir, len2, lob, clp, c);\n'
+                '    fsrTap(aC, aW, vec2(-1.0,1.0)-pp, dir, len2, lob, clp, i);\n'
+                '    fsrTap(aC, aW, vec2(0.0,1.0)-pp, dir, len2, lob, clp, j);\n'
+                '    fsrTap(aC, aW, vec2(0.0,0.0)-pp, dir, len2, lob, clp, f);\n'
+                '    fsrTap(aC, aW, vec2(-1.0,0.0)-pp, dir, len2, lob, clp, e);\n'
+                '    fsrTap(aC, aW, vec2(1.0,1.0)-pp, dir, len2, lob, clp, k);\n'
+                '    fsrTap(aC, aW, vec2(2.0,1.0)-pp, dir, len2, lob, clp, l);\n'
+                '    fsrTap(aC, aW, vec2(2.0,0.0)-pp, dir, len2, lob, clp, h);\n'
+                '    fsrTap(aC, aW, vec2(1.0,0.0)-pp, dir, len2, lob, clp, g);\n'
+                '    fsrTap(aC, aW, vec2(1.0,2.0)-pp, dir, len2, lob, clp, o);\n'
+                '    fsrTap(aC, aW, vec2(0.0,2.0)-pp, dir, len2, lob, clp, n);\n'
+                '    color = vec4(clamp(aC / max(aW, 1e-6), min4, max4), 1.0);\n'
+                '}\n'
+                ')FSR1";\n'
+                '            fsr_easu_program = link_program(easu);\n'
+                '            glUseProgram(fsr_easu_program);\n'
+                '            glUniform1i(glGetUniformLocation(fsr_easu_program, "uImage"), 0);\n'
+                '            fsr_easu_src = glGetUniformLocation(fsr_easu_program, "uSrcSize");\n'
+                '            fsr_easu_dst = glGetUniformLocation(fsr_easu_program, "uDstSize");\n'
+                '            GlesDrawPipeline rcas;\n'
+                '            rcas.vertex = "#version 310 es\\nout highp vec2 vUv;\\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0.0,1.0);vUv=p;}";\n'
+                '            rcas.fragment = R"FSR2(#version 310 es\n'
+                'precision highp float;\n'
+                'uniform sampler2D uImage;\n'
+                'uniform float uSharp;\n'
+                'in vec2 vUv;\n'
+                'layout(location=0) out vec4 color;\n'
+                'vec3 tap(ivec2 p, ivec2 mx){ return texelFetch(uImage, clamp(p, ivec2(0), mx), 0).rgb; }\n'
+                'float luma(vec3 c){ return c.b * 0.5 + (c.r * 0.5 + c.g); }\n'
+                'void main(){\n'
+                '    ivec2 sz = textureSize(uImage, 0);\n'
+                '    ivec2 mx = sz - 1;\n'
+                '    ivec2 ip = clamp(ivec2(vUv * vec2(sz)), ivec2(0), mx);\n'
+                '    vec3 b = tap(ip + ivec2(0,-1), mx), d = tap(ip + ivec2(-1,0), mx);\n'
+                '    vec3 e = tap(ip, mx);\n'
+                '    vec3 f = tap(ip + ivec2(1,0), mx), h = tap(ip + ivec2(0,1), mx);\n'
+                '    float bL=luma(b), dL=luma(d), eL=luma(e), fL=luma(f), hL=luma(h);\n'
+                '    float mn4 = min(min(bL, dL), min(fL, hL));\n'
+                '    float mx4 = max(max(bL, dL), max(fL, hL));\n'
+                '    vec3 mnC = min(min(min(b, d), min(f, h)), e);\n'
+                '    vec3 mxC = max(max(max(b, d), max(f, h)), e);\n'
+                '    vec3 hitMin = min(mnC, e) / max(4.0 * mxC, vec3(1e-5));\n'
+                '    vec3 hitMax = (1.0 - max(mxC, e)) / max(4.0 * mnC - 4.0, vec3(-4.0));\n'
+                '    vec3 lobeRGB = max(-hitMin, hitMax);\n'
+                '    float lobe = max(-0.1875, min(max(lobeRGB.r, max(lobeRGB.g, lobeRGB.b)), 0.0)) * uSharp;\n'
+                '    float nz = 0.25 * (bL + dL + fL + hL) - eL;\n'
+                '    nz = clamp(abs(nz) / max(max(mx4, eL) - min(mn4, eL), 1e-5), 0.0, 1.0);\n'
+                '    lobe *= (1.0 - 0.5 * nz);\n'
+                '    color = vec4(clamp((lobe * (b + d + f + h) + e) / (1.0 + 4.0 * lobe), 0.0, 1.0), 1.0);\n'
+                '}\n'
+                ')FSR2";\n'
+                '            fsr_rcas_program = link_program(rcas);\n'
+                '            glUseProgram(fsr_rcas_program);\n'
+                '            glUniform1i(glGetUniformLocation(fsr_rcas_program, "uImage"), 0);\n'
+                '            fsr_rcas_sharp = glGetUniformLocation(fsr_rcas_program, "uSharp");\n'
+                '            glUseProgram(present_rgb_program);\n'
+                '        }')
+            text=once(text,'glUniform4i(resident_rgb ? g.present_rgb_source : g.present_source, f.width, f.height, 0, 0);',
+                'if(resident_rgb)glUniform1i(g.present_rgb_quality,fb_present_quality);\n            glUniform4i(resident_rgb ? g.present_rgb_source : g.present_source, f.width, f.height, 0, 0);')
+            text=once(text,"if(f==0){int v=((257*c.r+504*c.g+98*c.b+16000)/1000>>4)*17;d=ivec4(v);}",
+                "if(f==0){int v=((LUMINANCE!=0?(257*c.r+504*c.g+98*c.b+16000)/1000:c.r)>>4)*17;d=ivec4(v);}")
+        elif name=="program_cache.cpp":
+            # Drivers without program binaries: programs linked before boot (program_pool.cpp).
+            text=once(text,"namespace starlet::gx {\nnamespace {\nconstexpr char magic",
+                "unsigned fb_program_pool_take(const std::string& vertex, const std::string& fragment);\n\nnamespace starlet::gx {\nnamespace {\nconstexpr char magic")
+            text=once(text,"    if (const auto cached = cache.load(vertex_source, fragment_source)) return cached;",
+                "    if (const auto pooled = fb_program_pool_take(vertex_source, fragment_source)) return pooled;\n    if (const auto cached = cache.load(vertex_source, fragment_source)) return cached;")
+            text=once(text,"#include <GLES3/gl32.h>",'#include "shader_stage_cache.hpp"\n#include <EGL/egl.h>')
+            text=once(text,"namespace starlet::gx {\nnamespace {\nconstexpr char magic",'''namespace {
+thread_local fb::ShaderStageCache stage_cache{256};
+thread_local EGLContext stage_context = EGL_NO_CONTEXT;
+}
+
+namespace fb {
+void start_shader_stage_cache() {
+    if (stage_context == EGL_NO_CONTEXT) stage_context = eglGetCurrentContext();
+}
+void stop_shader_stage_cache() {
+    if (stage_context == EGL_NO_CONTEXT || stage_context != eglGetCurrentContext()) return;
+    const auto stats = stage_cache.stats;
+    stage_cache.clear();
+    stage_cache.stats = {};
+    stage_context = EGL_NO_CONTEXT;
+    std::fprintf(stderr, "SHADER_STAGES hits=%u misses=%u evictions=%u\\n",
+                 stats.hits, stats.misses, stats.evictions);
+}
+}
+
+namespace starlet::gx {
+namespace {
+constexpr char magic''')
+            text=once(text,"    GLuint vertex = 0, fragment = 0, program = 0;",
+                "    const bool reuse = stage_context != EGL_NO_CONTEXT && stage_context == eglGetCurrentContext();\n    GLuint vertex = 0, fragment = 0, program = 0;")
+            text=once(text,"        vertex = compile(GL_VERTEX_SHADER, vertex_source);\n        fragment = compile(GL_FRAGMENT_SHADER, fragment_source);",
+                "        vertex = reuse ? stage_cache.acquire(GL_VERTEX_SHADER, vertex_source, compile) : compile(GL_VERTEX_SHADER, vertex_source);\n        fragment = reuse ? stage_cache.acquire(GL_FRAGMENT_SHADER, fragment_source, compile) : compile(GL_FRAGMENT_SHADER, fragment_source);")
+            text=once(text,"        glDeleteShader(vertex); glDeleteShader(fragment);",
+                "        if (reuse) {\n            glDetachShader(program, vertex);\n            glDetachShader(program, fragment);\n        } else {\n            glDeleteShader(vertex); glDeleteShader(fragment);\n            vertex = fragment = 0;\n        }")
+            text=once(text,"        if (vertex) glDeleteShader(vertex);\n        if (fragment) glDeleteShader(fragment);",
+                "        if (!reuse && vertex) glDeleteShader(vertex);\n        if (!reuse && fragment) glDeleteShader(fragment);")
+        elif name in ("direct.cpp","draw.cpp"):
+            # 0.8.10: the second world closed the port on "GX range bias requires the SDK automatic
+            # power-of-two repeat mapping". SU_SSIZE/SU_TSIZE bit 16 (GXSetTexCoordBias) shifts a
+            # primitive's coordinates by whole repeats to keep precision. The draw is kept with the
+            # bias taken as zero; each such draw is counted and its sampler logged (GX_RANGE_BIAS).
+            message='            return "GX range bias requires the SDK automatic power-of-two repeat mapping";'
+            # 0.8.12: cylindrical wrap (bit 17) only changes the seam of wrapped coordinates; the
+            # draw is kept with ordinary wrapping and counted (GX_SKIPPED cylindrical=).
+            if name=="direct.cpp":
+                text=once(text,'        if ((scale.words[0] | scale.words[1]) & 0x20000) return "GX cylindrical coordinate wrapping is not implemented";',
+                    '        if ((scale.words[0] | scale.words[1]) & 0x20000) fb_gx_cylindrical_note();')
+            else:
+                text=once(text,'        if ((scale.words[0] | scale.words[1]) & 0x20000)\n            return "GX cylindrical coordinate wrapping is not implemented";',
+                    '        if ((scale.words[0] | scale.words[1]) & 0x20000)\n            fb_gx_cylindrical_note();')
+            if name=="direct.cpp":
+                text=once(text,"namespace starlet::gx {",(ROOT/"full-runtime/range_bias_note.inc").read_text(encoding="utf-8")+"namespace starlet::gx {")
+                text=once(text,message,
+                    "            fb_gx_range_bias_note(unsigned(d.sampler.wrap_s), unsigned(d.sampler.wrap_t), scale.s, scale.t,\n"
+                    "                                  (image & 1023) + 1, ((image >> 10) & 1023) + 1);")
+            else:
+                text=once(text,"namespace starlet::gx {",
+                    'extern "C" void fb_gx_range_bias_note(unsigned, unsigned, unsigned, unsigned, unsigned, unsigned);\nextern "C" void fb_gx_cylindrical_note();\nnamespace starlet::gx {')
+                text=once(text,message,
+                    "            fb_gx_range_bias_note(unsigned(sampler.wrap_s), unsigned(sampler.wrap_t), scale.s, scale.t, desc.width, desc.height);")
+        elif name=="gles_direct.cpp":
+            # 0.8.13: programs with identical sources share one GL program (see shared_programs.inc).
+            text=once(text,"namespace starlet::gx {",(ROOT/"full-runtime/shared_programs.inc").read_text(encoding="utf-8")+"namespace starlet::gx {")
+            text=once(text,"        bool uniform_chain_valid = false; // GL thread; a skipped record breaks its delta chain.",
+                "        bool uniform_chain_valid = false; // GL thread; a skipped record breaks its delta chain.\n"
+                "        // A shared GL program's uniforms were set by another Program: upload all of them again.\n"
+                "        void forget_uniforms() {\n"
+                "            auto clear = [](auto& c) { c.set = false; };\n"
+                "            for (auto& c : registers) clear(c); for (auto& c : konst) clear(c);\n"
+                "            for (auto& c : scales) clear(c); for (auto& c : image_sizes) clear(c);\n"
+                "            for (auto& c : indirect_scales) clear(c); for (auto& c : indirect_rows) clear(c);\n"
+                "            for (auto& c : sampler_lod) clear(c); for (auto& c : bias) clear(c);\n"
+                "            clear(alpha); clear(pixel); clear(constant_alpha); clear(fog); clear(fog_color);\n"
+                "            clear(fog_center); clear(fog_table); clear(z_bias);\n"
+                "            uniform_chain_valid = false;\n"
+                "        }")
+            text=once(text,"        p.name = gx::link_program(p.plan->vertex, p.plan->fragment, *program_cache);",
+                "        p.name = fb_shared_programs::acquire(p.plan->vertex, p.plan->fragment);\n"
+                "        if (!p.name) {\n"
+                "            p.name = gx::link_program(p.plan->vertex, p.plan->fragment, *program_cache);\n"
+                "            fb_shared_programs::publish(p.plan->vertex, p.plan->fragment, p.name);\n"
+                "        }\n"
+                "        fb_shared_programs::take_ownership(p.name, &p);")
+            text=once(text,"                glUseProgram(r.program->name); program = r.program;",
+                "                glUseProgram(r.program->name); program = r.program;\n"
+                "                if (fb_shared_programs::take_ownership(r.program->name, r.program)) r.program->forget_uniforms();")
+            text=once(text,"for (const auto& p : programs) if (p->name) glDeleteProgram(p->name);",
+                "for (const auto& p : programs) if (p->name) fb_shared_programs::release(p->name, p.get());")
+            text=once(text,"retiring.push_back([retired] { if (retired->name) glDeleteProgram(retired->name); });",
+                "retiring.push_back([retired] { if (retired->name) fb_shared_programs::release(retired->name, retired.get()); });")
+        data=text.encode("utf-8");target=out/name
+        if not target.exists() or target.read_bytes()!=data:target.write_bytes(data)
+        records.append({"source":relative,"source_sha256":hashlib.sha256(original).hexdigest(),"adapted_sha256":hashlib.sha256(data).hexdigest()})
+    (out/"manifest.json").write_text(json.dumps({"reason":"Raw R4/R8 copies, pre-linked program pool for drivers without program binaries, legal GX LOD normalization, merged-run normal latch, frontend filtering/redraw, and GL-thread-safe clear/readback/statistics; game draws preserved",
+        "reference":"https://github.com/dolphin-emu/dolphin/blob/master/Source/Core/VideoCommon/TextureConversionShader.cpp",
+        "sampler_reference":"https://github.com/dolphin-emu/dolphin/blob/master/Source/Core/VideoCommon/RenderState.cpp",
+        "files":records},indent=2)+"\n",encoding="utf-8")
+    print("Prepared R4/R8 copies, GX LOD normalization and GL ownership fixes; original Starlet unchanged")
+
+
+if __name__=="__main__":main()

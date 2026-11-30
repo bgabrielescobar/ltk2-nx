@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "name": "Lost Kingdoms II (USA) rev0",
+  "disc_id": "GR2E52",
+  "dol": {
+    "sha1": "b8d405da9cf764a28052f93951ca2a5c71aaeb22",
+    "sha256": "603a4259d77aba8634301e71830450952f68a5262f5873dcfa7586692e193390",
+    "bytes": 1503488,
+    "entry": "0x80003140"
+  },
+  "build_adapter": "lostkingdoms2/GR2E52-rev0",
+  "reviewed_hooks": [
+    {
+      "address": "0x800F39EC",
+      "function": "OSSaveContext",
+      "resume_points_required": true
+    },
+    {
+      "address": "0x800F3A6C",
+      "function": "OSLoadContext"
+    },
+    {
+      "address": "0x800F52D4",
+      "function": "RealMode/BAT-only",
+      "replacement": "Nop for fixed memory map only (callers verified in __OSInitMemoryProtection)"
+    }
+  ],
+  "supported_dsp_uploads": [
+    {
+      "address": "0x8016D080",
+      "fnv1a": "64bc6168",
+      "hash_ector": "4e8a8b21",
+      "bytes": 6624,
+      "model": "GameCube AX (0x4e8a8b21)"
+    }
+  ],
+  "renderer": {
+    "selection": "query_capabilities",
+    "compatibility_precision": "approximate_RGBA6"
+  },
+  "copy_hooks_to_other_games": false
+}

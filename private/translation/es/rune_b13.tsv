@@ -1,0 +1,137 @@
+1	El nombre de tu personaje.
+2	Tu título actual. \nCambia automáticamente al \nganar puntos de experiencia y \navanzar en el juego.
+3	Tu atributo elemental actual. \nCambia cuando cambia tu título.\nComo ser de Fuego, eres más \nfuerte contra criaturas de \nMadera y más débil contra \nlas de Agua.
+4	Tu atributo elemental actual. \nCambia cuando cambia tu título.\nComo ser de Agua, eres más \nfuerte contra criaturas de \nFuego y más débil contra \nlas de Tierra.
+5	Tu atributo elemental actual. \nCambia cuando cambia tu título.\nComo ser de Tierra, eres más \nfuerte contra criaturas de \nAgua y más débil contra \nlas de Madera.
+6	Tu atributo elemental actual. \nCambia cuando cambia tu título.\nComo ser de Madera, eres más \nfuerte contra criaturas de \nTierra y más débil contra \nlas de Fuego.
+7	Tu atributo elemental actual. \nCambia cuando cambia tu título.\nCon el atributo Neutral, tienes \nmás poder de ataque contra \ncriaturas de otros atributos.
+8	Tu atributo elemental actual. \nCambia cuando cambia tu título.\nCon el atributo Mecánico, \ntienes una gran defensa contra \ncriaturas de otros atributos.
+9	Indica lo poderosa que eres.
+10	Los puntos de experiencia que \nhas ganado. Ganas experiencia \nal derrotar monstruos. \nTu nivel depende de los \npuntos de experiencia que \ntengas.
+11	Tu fuerza vital. Si tus Puntos \nde Vida llegan a cero, \nmorirás.
+12	El poder mágico que puedes usar. \nSube al reunir Piedras Mágicas. \nBaja al usar cartas. \nSi usas una carta sin tener \nsuficiente poder mágico, \nperderás Puntos de Vida.
+13	El dinero que tienes. \nLas Piedras Mágicas que \nreúnas por encima de tu \ncapacidad mágica se \nconvierten en oro.
+14	Tu poder defensivo. \nCambia cuando cambia tu título.
+15	Tu nivel de habilidad de Fuego. \nCuanto más alto, más poderosas \nlas cartas que puedes usar.\nEl Fuego es fuerte contra la \nMadera y débil contra el Agua.
+16	Tu nivel de habilidad de Agua. \nCuanto más alto, más poderosas \nlas cartas que puedes usar.\nEl Agua es fuerte contra el \nFuego y débil contra la Tierra.
+17	Tu nivel de habilidad de Tierra. \nCuanto más alto, más poderosas \nlas cartas que puedes usar.\nLa Tierra es fuerte contra el \nAgua y débil contra la Madera.
+18	Tu nivel de habilidad de Madera. \nCuanto más alto, más poderosas \nlas cartas que puedes usar.\nLa Madera es fuerte contra la \nTierra y débil contra el Fuego.
+19	Tu nivel de habilidad Neutral. \nCuanto más alto, más poderosas \nlas cartas que puedes usar.\nLas criaturas neutrales atacan \ncon más fuerza a criaturas \nque no son neutrales. \nNo es fácil subir el nivel \nde habilidad Neutral.
+20	Tu nivel de habilidad Mecánica. \nCuanto más alto, más poderosas \nlas cartas que puedes usar.\nLas criaturas mecánicas atacan \ncon más fuerza a criaturas \nque no son mecánicas. \nNo es fácil subir el nivel \nde habilidad Mecánica.
+21	Tu inmunidad al Veneno. \nAumenta al subir de nivel.\nEnvenenada, tu personaje \npierde Puntos de Vida \npoco a poco.
+22	Tu inmunidad a la Parálisis. \nAumenta al subir de nivel.\nParalizada, tu personaje \nse mueve más despacio.
+23	Tu inmunidad a las Maldiciones. \nAumenta al subir de nivel.\nSi te maldicen, 2 cartas \nquedan bloqueadas. Un monstruo \nmaldito pierde sus armas.
+24	Tu inmunidad al Sueño. \nAumenta al subir de nivel.\nSi te duermen con un hechizo, \nno podrás moverte, pero \nrecuperarás Puntos de Vida \npoco a poco.
+25	Tu inmunidad a la Petrificación. \nAumenta al subir de nivel.\nSi te convierten en piedra, \nno podrás moverte hasta que \nse pase el hechizo.
+26	El nombre del mazo que \nestás usando.
+27	Las cartas de Fuego de tu mazo.\nLas criaturas de Fuego son \nfuertes contra la Madera y \ndébiles contra el Agua.
+28	Las cartas de Agua de tu mazo.\nLas criaturas de Agua son \nfuertes contra el Fuego y \ndébiles contra la Tierra.
+29	Las cartas de Tierra de tu mazo.\nLas criaturas de Tierra son \nfuertes contra el Agua y \ndébiles contra la Madera.
+30	Las cartas de Madera de tu mazo.\nLas criaturas de Madera son \nfuertes contra la Tierra y \ndébiles contra el Fuego.
+31	Las cartas Neutrales de tu mazo.\nLas criaturas neutrales atacan \ncon más fuerza a criaturas \nde los otros atributos.
+32	Las cartas Mecánicas de tu mazo.\nLas criaturas mecánicas se \ndefienden mejor contra \ncriaturas de los otros \natributos.
+33	Las cartas Independientes de \ntu mazo.\nLas criaturas independientes \nluchan a tu lado en batalla.
+34	Las cartas de Ayudante de \ntu mazo.\nLas criaturas ayudantes tienen \nalguna habilidad especial.
+35	Las cartas de Arma de tu mazo.\nLas criaturas de tipo Arma \naparecen un momento, atacan \nal enemigo y desaparecen.
+36	Las cartas de Invocación de \ntu mazo.\nAl invocarlas, aparecen, usan \nsu ataque especial una vez \ny se van.
+37	Las cartas de Transformación de \ntu mazo.\nAl activar una, tu personaje \ntoma la forma de la criatura \ndurante un tiempo.
+38	Las cartas de tu mazo. \nUn mazo puede tener \nhasta 30 cartas.
+39	Puntos de Magia necesarios para \nusar todas las cartas del mazo.
+40	Las cartas de tu mazo con un \nnivel mayor que tu habilidad \nactual en ese atributo.  \nUsar una carta de nivel mayor \ncuesta el doble de Puntos \nde Magia.
+41	Las cartas de tu mazo que no \nse pueden usar con la regla de \nJuego Limpio en el modo VS.
+42	La posición de la carta en \ntu mazo.
+43	El nombre de la carta.
+44	El atributo de la carta.\nEl Fuego es fuerte contra la \nMadera y débil contra el Agua.
+45	El atributo de la carta.\nEl Agua es fuerte contra el \nFuego y débil contra la Tierra.
+46	El atributo de la carta.\nLa Tierra es fuerte contra el \nAgua y débil contra la Madera.
+47	El atributo de la carta.\nLa Madera es fuerte contra la \nTierra y débil contra el Fuego.
+48	El atributo de la carta.\nLas cartas neutrales golpean \nfuerte a criaturas de los \notros atributos.
+49	El atributo de la carta.\nLas cartas mecánicas resisten \nbien contra criaturas de \nlos otros atributos.
+50	El tipo de la carta.\nLas criaturas independientes \nluchan a tu lado en batalla.
+51	El tipo de la carta.\nLas criaturas ayudantes tienen \nuna habilidad especial.
+52	El tipo de la carta.\nLas criaturas de tipo Arma \naparecen un momento, atacan \nal enemigo y desaparecen.
+53	El tipo de la carta.\nAl invocarlas, las criaturas \nde Invocación aparecen, usan \nsu ataque especial una vez \ny se van.
+54	El tipo de la carta.\nCon las cartas de \nTransformación tu personaje \ntoma la forma de la criatura \ndurante un tiempo.
+55	Puntos de Magia necesarios para \nusar esta carta.\nSi la carta tiene un nivel \nmayor que el tuyo, gastará \nel doble de Puntos de Magia.
+56	Nivel de habilidad necesario \npara usar esta carta.\nSi la carta tiene un nivel \nmayor que el tuyo, gastará \nel doble de Puntos de Magia.
+57	Las cartas que tienes.\nSe muestra como "cartas en \nel mazo/total de cartas".
+58	Los puntos de experiencia que \nganó esta carta. \nUna carta gana experiencia \nal derrotar monstruos. \nCon esa experiencia puedes \nhacer copias o mejorar \nla carta.
+59	La resistencia de la criatura \nde la carta. \nLa carta se "agota" cuando \neste número llega a cero.
+60	Las veces que se puede \nusar la carta.
+61	El poder defensivo de la \ncriatura de la carta.
+62	El tiempo que la criatura \nseguirá activa si no la \nhieren antes.
+63	La habilidad especial de la \ncriatura de la carta, si \ntiene alguna.
+64	Las armas o habilidades de \nla criatura de la carta.
+65	El alcance de la carta. \nHay cinco clases de alcance: \nS, A, B, C y D. \nLas criaturas de clase S \ntienen el mayor alcance.
+66	El poder de ataque de la carta. \nCuanto más alto, más daño \nhará su criatura al enemigo.
+67	Esta criatura puede recuperar \ntus Puntos de Vida.
+68	La Habilidad Única de esta \ncriatura. Mira la descripción \nde la carta para saber más.
+69	Información sobre esta carta.
+70	El atributo de este monstruo.\nEl Fuego es fuerte contra la \nMadera y débil contra el Agua.
+71	El atributo de este monstruo.\nEl Agua es fuerte contra el \nFuego y débil contra la Tierra.
+72	El atributo de este monstruo.\nLa Tierra es fuerte contra el \nAgua y débil contra la Madera.
+73	El atributo de este monstruo.\nLa Madera es fuerte contra la \nTierra y débil contra el Fuego.
+74	El atributo de este monstruo.\nLos monstruos neutrales hacen \nmás daño a criaturas de \notros atributos.
+75	El atributo de este monstruo.\nLos monstruos mecánicos se \ndefienden mejor contra \ncriaturas de otros \natributos.
+76	La resistencia de este monstruo. \nEl monstruo muere cuando sus \nPuntos de Vida llegan a cero.
+77	El poder defensivo de este \nmonstruo.
+78	La habilidad especial de este \nmonstruo.
+79	Las formas de ataque de este \nmonstruo.
+80	La Habilidad Única de este \nmonstruo. Mira su descripción \npara saber más.
+81	Una descripción de este monstruo.
+82	La misión elegida.
+83	Proporción de monstruos de Fuego \nen la misión elegida.\nEl Fuego es fuerte contra la \nMadera y débil contra el Agua.
+84	Proporción de monstruos de Agua \nen la misión elegida.\nEl Agua es fuerte contra el \nFuego y débil contra la Tierra.
+85	Proporción de monstruos de \nTierra en la misión elegida.\nLa Tierra es fuerte contra el \nAgua y débil contra la Madera.
+86	Proporción de monstruos de \nMadera en la misión elegida.\nLa Madera es fuerte contra la \nTierra y débil contra el Fuego.
+87	Proporción de monstruos \nneutrales en la misión elegida.\nLos monstruos neutrales hacen \nmás daño a criaturas de \notros atributos.
+88	Proporción de monstruos \nmecánicos en la misión elegida.\nLos monstruos mecánicos se \ndefienden mejor contra \ncriaturas de otros \natributos.
+89	La región en la que estás.
+90	Descripción de la región en la \nque estás.
+91	Los objetos que tienes.
+92	Los Ataques Combo que has \ndescubierto.
+93	Las cartas necesarias para usar \neste Ataque Combo.
+94	Descripción del Ataque Combo \nelegido.
+95	El tiempo total jugado con \nesta partida.
+96	Las cartas obtenidas.
+97	Cartas de Fuego obtenidas.
+98	Cartas de Agua obtenidas.
+99	Cartas de Tierra obtenidas.
+100	Cartas de Madera obtenidas.
+101	Cartas Neutrales obtenidas.
+102	Cartas Mecánicas obtenidas.
+103	Cartas Independientes \nobtenidas.
+104	Cartas de Ayudante obtenidas.
+105	Cartas de Arma obtenidas.
+106	Cartas de Invocación obtenidas.
+107	Cartas de Transformación \nobtenidas.
+108	Un mapa general del lugar de \nla misión actual.
+109	Mostrar todas tus cartas.
+110	Mostrar solo cartas de Fuego.
+111	Mostrar solo cartas de Agua.
+112	Mostrar solo cartas de Tierra.
+113	Mostrar solo cartas de Madera.
+114	Mostrar solo cartas Neutrales.
+115	Mostrar solo cartas Mecánicas.
+116	Mostrar solo Independientes.
+117	Mostrar solo cartas de Ayudante.
+118	Mostrar solo cartas de Arma.
+119	Mostrar solo Invocaciones.
+120	Mostrar solo Transformaciones.
+121	Mostrar solo cartas nuevas.
+122	Se pueden guardar hasta \n8 mazos.
+123	Se pueden guardar hasta \n8 mazos.\nNo hay ningún mazo guardado \nen esta posición.
+124	Una ilustración de la criatura \nde la carta.
+125	Los monstruos que derrotaste \nen esta misión.
+126	El daño total recibido en \nesta misión.
+127	Las cartas usadas en \nesta misión.
+128	La nota que obtuviste en esta \nmisión. \nCon mejor nota ganas más \ncartas extra.
+129	El nivel de experiencia de \ntu personaje.
+130	El historial de tus batallas \nuno contra uno.
+131	Si está en SÍ, las cartas \nvuelven al fondo del mazo \ndespués de usarlas.
+132	Ponlo en SÍ para activar el \nmodo Trampa L.
+133	El límite de tiempo de las \npartidas uno contra uno.
+134	La regla de Juego Limpio está \nactivada.
+135	Se pueden capturar cartas \ndel rival.
+136	No se pueden capturar cartas \ndel rival.
+137	La regla de Juego Limpio no \nestá activada.

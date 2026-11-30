@@ -1,0 +1,57 @@
+0	Victor	Muy bien, Escorpiones, acampamos aquí. \n¡Todos hicieron un buen trabajo! \nPueden hacer lo que quieran hasta \nel próximo golpe.
+1	Victor	Ahora que lo pienso, \nno estamos lejos de Kadishu. \n¿Te acuerdas de Kadishu?\n\n¿Cuántos años han pasado? \n¿Desde que te encontré en aquella \nesquina? Muerta de hambre, pero \ndemasiado orgullosa para pedir...
+2	Compañero	¿Te puedo ayudar en algo?\n Sí\n No\n
+3	Compañero	¿Qué quieres saber?\n Cuántas cartas puedo llevar.\n Háblame de otra cosa.\n Nada, lárgate.
+4	Compañero	¡Bueno, perdón! \nSolo quería ayudar...\n\n
+5		Eres una Maestra Rúnica. \nPuedes controlar monstruos con \nlas cartas mágicas que tienes.\n\nSolo puedes llevar 30 cartas. \nEsas 30 cartas son tu "mazo".\n\n\nSi gastas todas las cartas del \nmazo, ya no puedes pelear, así \nque no desperdicies cartas si \nno hace falta.\n#YNOTA: Si te quedas sin cartas, \nno podrás hacer nada.\n\n\nSi te atoras, abre el menú \ny elige "Abandonar" para \nsalir de la partida actual.\n\nPulsa el botón START \npara abrir el menú.##\n\n\nBueno, ¿qué más quieres saber?\n
+6		¿En qué más te ayudo?\n Háblame de los atributos.\n Háblame de otra cosa.\n Déjalo, me aburres.
+7		Si se te ocurre algo más \nque quieras preguntarme, \nsolo dime...
+8		Las cartas y los monstruos tienen uno \nde seis atributos: Fuego, Agua, \nTierra, Madera, Mecánico y Neutral.\n\n#YNOTA: Los monstruos aliados muestran \nsu atributo en la carta, y los \nenemigos junto a su barra de vida.##\n\nEl Agua vence al Fuego, la Tierra \nvence al Agua, la Madera vence a \nla Tierra y el Fuego a la Madera.\n\nPor ejemplo, harás mucho daño a un \nmonstruo de Fuego con una carta \nde Agua. \nFácil, ¿no?\nLos atributos Neutral y Mecánico son \nmás fuertes que los otros 4, pero \nson más difíciles de dominar.\n\n¿Qué quieres aprender ahora?\n Cómo se usan las cartas.\n Háblame de otra cosa.\n ¡Nada! ¿Nunca te callas?
+9	Compañero	¿Qué más quieres saber?\n Cómo se usan las cartas.\n Háblame de otra cosa.\n No necesito tu ayuda, vete.
+10	Compañero	Si tienes otra pregunta, \nsolo dime, me encanta ayudar...
+11	Compañero	Hay toda clase de cartas, y cómo \nse usan depende del tipo de carta \ny del tipo de enemigo que \nenfrentas.\nAlgunos monstruos que invocas solo \nduran un momento, \nmientras que otros te siguen \nhasta el final de la batalla.\n¡Algunas cartas te convierten \nen monstruo! \nAunque solo un rato...\n\n¿Qué más quieres saber?\n Háblame de las Piedras Rúnicas.\n Háblame de otra cosa.\n ¡Ahórrate tus lecciones!
+12	Compañero	¿Qué más quieres saber?\n Háblame de las Piedras Rúnicas.\n Háblame de otra cosa.\n Vete, te apesta el aliento.
+13	Compañero	Está bien, pero si tienes otra \npregunta, solo dime, me encanta \nayudar....
+14		Necesitas poder mágico para usar \ncartas. Si no tienes suficiente \nmagia, perderás Puntos de Vida \nal usar una carta.\nRecuperas magia recogiendo las \nPiedras Mágicas que aparecen \ncuando muere un monstruo enemigo.\n\nLas Piedras Mágicas que juntes con \ntu magia al máximo se convierten \nen dinero, que puedes usar en \nlas tiendas de cartas.\nRecuerda: si ves Piedras \nMágicas, ¡ve por ellas!\n\n\n¿De qué más te hablo?\n Cómo descartar cartas.\n Háblame de otra cosa.\n Nada, ya lo sé todo.
+15		¿Qué más quieres saber?\n Cómo descartar cartas.\n Háblame de otra cosa.\n ¡Nada que tú sepas, tonto!
+16		Bueno, si tienes otra pregunta, solo dime...
+17		A veces no te gustará ninguna de \nlas 4 cartas de tu mano.\n\n\nSi te toca una mano que no sirve, \npuedes descartar una o más cartas.\n\n\n#YNOTA: Para descartar, pulsa el botón R \nmás el botón de la carta que \nquieres descartar (botones \n#<A>#<B>#<X>#<Y>).##\nLas cartas descartadas no se pierden, \npero van al fondo del mazo, así \nque usa esta función con cuidado.\n Preguntar otra cosa\n Terminar la plática\n\n
+18	Compañero	 Preguntar de nuevo\n Terminar la plática
+19	Compañero	Si tienes otra pregunta, \nsolo dime...
+20	Compañero	¿Qué quieres saber?\n Cómo descartar cartas.\n Háblame de otra cosa.\n ¿¡No me puedes dejar en paz!?
+21	Compañero	Si tienes preguntas más adelante, \nsolo dime...
+22	Compañero	Oye, Tara...\n¡Apuesto a que no lanzas una carta \nhasta la otra orilla!\n\nSi lo logras, te doy una de mis \ncartas. ¿Qué dices?\n ¡Trato hecho!\n No, gracias
+23	Compañero	Las cartas Independientes y Ayudantes \nse pueden lanzar bastante lejos. \nSi no eres una miedosa, claro... \n\n#YNOTA: Mantén el botón de la carta y \napunta con el stick para lanzar \nla carta adonde quieras.\n\nSolo funciona al invocar \ncriaturas Independientes \ny Ayudantes.##\n
+24	Compañero	¡Ja! ¡Lo sabía! \nSi encuentras el valor, \nya sabes dónde encontrarme...
+25	Compañero	Vaya, vaya. \nSí que lanzas bien las cartas, Tara. \nAquí está la carta que te prometí...
+26		¡Has encontrado\nuna carta de Elefante!
+27	Compañero	Dicen que hay cartas que te \nconvierten en monstruo.\n\n\nSi tuviéramos una carta que te \nvolviera un pájaro-monstruo, \npodrías volar hasta allá y sacar \nese cofre del tesoro...
+28	Compañero	El puente está roto, \nno hay forma de cruzar.\n\n\nQué lástima, porque dicen que ese \nviejo castillo del otro lado \nguarda un tesoro increíble...
+29	Sol	Si vas a Kadishu, \neste es el camino.\n\n\nTen cuidado, Tara, \ncreo que vi a Storm Hagan \npor aquí...\n
+30	Sol	Quizá volver a ver Kadishu te ayude \na recordar algo de tu \ninfancia. \n\nOjalá...\n
+31	Compañero	Dicen que los Kendarie inventaron \nuna forma de crear Piedras Rúnicas.\n\n\nSi yo tuviera mi propia Piedra \nRúnica, seguro que también podría \ncontrolar monstruos.\n\n¿Crees que podría?\n Sí\n No\n
+32	Compañero	¿Tú crees? ¡Lo sabía!\nSi no fueran tan caras...\n\n\nAunque usara todo el oro que he \nrobado, con suerte me alcanzaría \npara una Piedra Rúnica que \ncontrole a una triste hormiga.\nUna elegante como la tuya... \nno podría pagarla \nni en cien años. \n
+33	Compañero	¡Oye! \n¿Cómo que no tengo suficiente \nmagia para usar una \nPiedra Rúnica?\n¡Tengo mucha magia! \nQue tú tengas poder mágico no \nsignifica que nadie más lo \ntenga, ¿eh?
+34	Victor	¿Acabaste con los últimos?
+35	Victor	¡Oye! ¡General! \n¿Qué opinas ahora de tu gran \noperación de limpieza de bandidos? \nYa no tan orgulloso, ¿eh?
+36	Victor	¡Me vengaré de estos perros \nKendarie! \nLes vamos a dar donde \nmás les duele...\nVamos a averiguar dónde hacen sus \nPiedras Rúnicas, ¡y nos vamos a \nllevar hasta la última!\n
+38	Compañero	¡Oye, Tara!\n¡Victor necesita tu ayuda! ¡Rápido!\n\n
+39	Victor	¡Ay! Tara, ¡qué torpe eres!\n¿Por qué viniste? \n¡Ahora sabrán exactamente dónde \nestoy!\nEstoy tratando de esconderme, no \npuede venir gente a cada rato. \n¡Haz algo útil... \nlíbrate de esos Kendarie!
+40	Sol	¡Ah, Tara! ¡Aquí estás!
+41	Sol	Escucha: Bhashea está llena de \nsoldados Kendarie. Dicen que \nestán cazando "bandidos".\n\nLos demás podrían estar en \npeligro, hay que volver a ayudarlos.\n\n
+42	Compañero	Dime la verdad... Nos desprecias, \n¿verdad?\n\n\nLlevas años con nosotros, pero \nnunca intentaste ser una de \nnosotros. Te crees demasiado buena \npara unos ladrones comunes, ¿no?
+43	Compañero	Hola, Tara. \nNo recuerdas nada de tu vida \nantes de que te abandonaran, ¿no?\n\n¿Sabes qué creo? \nQue eres hija de algún noble \no de un mercader rico. \nSeguramente Kendarie.\nNinguna familia pobre dejaría una \nPiedra Rúnica a una niña que \nabandona. Ni siquiera podría \npagar la Piedra Rúnica.\nPero ¿una familia Kendarie rica? \nEso es otra historia... \nTiene sentido, ¿no?\n
+44		Camino Real de Bhashea\n\nNorte: Kadishu\nEste: Bhashea
+45	Compañero	¿Has usado bien esas Mariposas \nLupianas tuyas?\n\n\n¡Un bicho que me avisa que hay un \nenemigo cerca me cae bien!\n\n\nClaro que tú decides si quieres \nusarlas o no... \n\n\n#YNOTA: Si una Mariposa Lupiana detecta \nun monstruo enemigo, empieza a \nvolar hacia él.\n\nEmpuja el stick C hacia arriba\n (o abajo si la cámara está lejos) \npara fijar la cámara en el \nenemigo que detectó la mariposa.\nCon práctica en esta vista \nremota, podrás seguir a los \nenemigos fácilmente.##
+46	Compañero	¿Por qué tardaste tanto?
+47	Compañero	¡Oye! \n\n\n\nSol y tú son las responsables del \ncombate... Hagan aquello por lo que \nles pagan, ¡y acaben con esos \nsoldados Kendarie!
+48	Hada Roja	Este es el camino al Castillo de \nBhashea.\n\n\nPero hace siglos que no pasan \nhumanos por aquí... \nNo desde que destruyeron el \ncastillo hace dos siglos.
+49	Hada Roja	¡Uy! Me encontraste.\n\n\n\nEstaba segura de que nadie me \nencontraría. ¡Eres la mejor \njugando a las escondidas!
+50	Hada Roja	¡Vaya! ¡Una humana! \n¿Qué hace una hija de los hombres \nen un lugar como este?
+51		Las cartas se dividen en varias \ncategorías que deciden cómo se \nusan. Mira los íconos de la parte \nsuperior de las cartas. \nLas cartas con el ícono #<WE> \nson cartas de tipo Arma.\n\n\nUna carta de Arma ataca en cuanto \npulsas su botón. \nÚsala cuando quieras atacar \ndirectamente a un enemigo.\nEl ícono #<NO> indica cartas \nIndependientes.\n\n\nLas criaturas Independientes aparecen \nal activar la carta y se quedan en \nel campo hasta que se agotan.
+52		Todo monstruo y criatura tiene uno \nde seis atributos: Fuego, Agua, \nTierra, Madera, Mecánico o Neutral.\n\nEl Agua tiene ventaja sobre el Fuego. \nIgual, la Tierra vence al Agua, la \nMadera a la Tierra y el Fuego a \nla Madera.\nPor ejemplo, contra un Storm Hagan \n(Madera), te convendría usar una \ncarta de Hobgoblin (Fuego).\n\nEl atributo de tus cartas se ve en \nel ícono del lado de la carta; en \nlos monstruos, junto a su barra \nde vida.
+53		Si ninguna carta de tu mano te \nsirve, prueba a descartar una o más.\n\n\nPara descartar, usa \n#<R>+#<A>#<B>#<X>#<Y> para elegir \nla carta que quieres quitar.\n\nLas cartas descartadas no se \npierden, pero van al fondo del \nmazo, así que usa esta función \ncon cuidado.
+54		Al vencer a un monstruo enemigo, \naparecen gemas llamadas \n"Piedras Mágicas".\n\nRecoge Piedras Mágicas para \nrecuperar tu poder mágico.\n\n\nSi encuentras Piedras Mágicas con \ntu magia ya llena, cuentan como \nmonedas de oro para usar en \nlas tiendas de cartas.
+55		Puedes llevar hasta 30 cartas a la \nvez. Esas 30 cartas forman tu \n"mazo".\n\nCuando una carta del mazo se agota, \nno se puede volver a usar en la \nmisma misión, así que usa tus \ncartas con cuidado.\nSi te quedas sin cartas en una \nmisión, tendrás que elegir \n"ABANDONAR" en el menú.\n\nAsí puedes empezar la misión \ndesde el principio con el mazo \ncompleto.\n\nPara abrir el menú, pulsa el botón #<S>.\n\n
+56	Compañero	Los monstruos de por aquí no dan \ntanto miedo, ¿verdad?
+57		Cuando empieza una misión, ya no \npuedes editar tu mazo.\n\n\nPero si consigues cartas nuevas \nen la misión, puedes añadirlas al \nmazo en un "Punto de Mazo".\n\nEste es un ejemplo de Punto de \nMazo.\n\n\nLos Puntos de Mazo no solo sirven \npara añadir cartas nuevas al mazo: \ntambién recuperan tus Puntos \nde Vida.

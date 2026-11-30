@@ -1,0 +1,145 @@
+#include "extra_options.hpp"
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <cerrno>
+#include <climits>
+#include <cstdlib>
+#include <cctype>
+#include <unistd.h>
+#ifdef __SWITCH__
+#include "fs_compat.h"
+#endif
+
+namespace fb {
+static ExtraOptions options;
+ExtraOptions& extra_options(){return options;}
+bool load_extra_options(const char* path){
+    FILE* f=std::fopen(path,"r");if(!f)return false;
+    ExtraOptions next;char line[128];
+    while(std::fgets(line,sizeof line,f)){
+        char* equal=std::strchr(line,'=');if(!equal)continue;*equal=0;
+        const char* key=line;char* end=nullptr;errno=0;
+        auto parsed=std::strtoull(equal+1,&end,10);
+        if(end==equal+1||errno||parsed>UINT_MAX)continue;
+        while(*end&&std::isspace(static_cast<unsigned char>(*end)))++end;
+        if(*end)continue;
+        unsigned value=unsigned(parsed);
+        if(!std::strcmp(key,"show_fps")&&value<=1)next.show_fps=value;
+        else if(!std::strcmp(key,"fast_start")&&value<=1)next.fast_start=value;
+        else if(!std::strcmp(key,"fps_limit")&&(value==30||value==60))next.fps_limit=value;
+        else if(!std::strcmp(key,"quality")&&value<=3)next.quality=value;
+        else if(!std::strcmp(key,"output_height")&&(value==720||value==1080))next.output_height=value;
+        else if(!std::strcmp(key,"gpu_frames")&&(value==1||value==2))next.gpu_frames=value;
+        else if(!std::strcmp(key,"widescreen")&&value<=1)next.widescreen=value;
+        else if(!std::strcmp(key,"rumble")&&value<=1)next.rumble=value;
+        else if(!std::strcmp(key,"gpu_boost")&&value<=1)next.gpu_boost=value;
+        else if(!std::strcmp(key,"spanish")&&value<=1)next.spanish=value;
+        else if(!std::strcmp(key,"hp_mult")&&(value==0||value==1||value==2||value==3||value==5))next.hp_mult=value;
+        else if(!std::strcmp(key,"exp_mult")&&(value==1||value==2||value==3||value==5))next.exp_mult=value;
+        else if(!std::strcmp(key,"gold_mult")&&(value==1||value==2||value==3||value==5))next.gold_mult=value;
+    }
+    const bool good=!std::ferror(f);std::fclose(f);
+    if(good){options=next;fb_present_quality=int(next.quality);fb_present_widescreen=int(next.widescreen);}return good;
+}
+bool save_extra_options(const char* path){
+    const std::string temporary=std::string(path)+".tmp";
+    FILE* f=std::fopen(temporary.c_str(),"w");if(!f)return false;
+    const auto& o=options;
+    bool good=std::fprintf(f,"show_fps=%u\nfast_start=%u\nfps_limit=%u\nquality=%u\noutput_height=%u\ngpu_frames=%u\nwidescreen=%u\nrumble=%u\nhp_mult=%u\nexp_mult=%u\ngold_mult=%u\ngpu_boost=%u\nspanish=%u\n",
+        unsigned(o.show_fps),unsigned(o.fast_start),o.fps_limit,o.quality,o.output_height,o.gpu_frames,unsigned(o.widescreen),unsigned(o.rumble),
+        o.hp_mult,o.exp_mult,o.gold_mult,unsigned(o.gpu_boost),unsigned(o.spanish))>0;
+    if(std::fflush(f)!=0||fsync(fileno(f))!=0)good=false;
+    if(std::fclose(f)!=0)good=false;
+    if(good){
+#ifdef __SWITCH__
+        if(fb_switch_replace_file(temporary.c_str(),path)==0)return true;
+#else
+        if(std::rename(temporary.c_str(),path)==0)return true;
+#endif
+    }
+    std::remove(temporary.c_str());return false;
+}
+bool ExtraMenu::input(unsigned p){
+    if(p&extra_toggle){if(open())stack_.resize(1);else stack_.push_back(ExtraScreen::main);return false;}
+    if(!open())return false;
+    if(p&extra_back){stack_.pop_back();return false;}
+    auto& row=focus_[unsigned(screen())];
+    if(p&extra_up)row=(row+rows()-1)%rows();
+    if(p&extra_down)row=(row+1)%rows();
+    if(!(p&(extra_left|extra_right|extra_accept)))return false;
+    if(screen()==ExtraScreen::main){
+        if(row==3){extra_options().spanish=!extra_options().spanish;return true;}
+        if(p&extra_accept){if(row==4)stack_.pop_back();else stack_.push_back(row==0?ExtraScreen::video:row==1?ExtraScreen::saves:ExtraScreen::cheats);}
+        return false;
+    }
+    if(screen()==ExtraScreen::saves){
+        if(row==0){extra_options().fast_start=!extra_options().fast_start;return true;}
+        if(p&extra_accept){if(row==2)stack_.pop_back();else{stack_.push_back(ExtraScreen::imports);action_=ExtraAction::refresh_imports;}}
+        return false;
+    }
+    if(screen()==ExtraScreen::imports){
+        if(p&extra_accept){if(row==imports_.size())stack_.pop_back();else{focus_[unsigned(ExtraScreen::confirm_import)]=0;stack_.push_back(ExtraScreen::confirm_import);}}
+        return false;
+    }
+    if(screen()==ExtraScreen::confirm_import){
+        if(p&extra_accept){if(row==0)stack_.pop_back();else action_=ExtraAction::import_and_exit;}
+        return false;
+    }
+    auto& o=extra_options();
+    if(screen()==ExtraScreen::cheats){
+        if(row==3){if(p&extra_accept)stack_.pop_back();return false;}
+        static const unsigned hp_steps[]={1,2,3,5,0}, mult_steps[]={1,2,3,5};
+        const bool back=(p&extra_left)!=0;
+        auto cycle=[back](unsigned& v,const unsigned* steps,unsigned n){unsigned i=0;while(i<n&&steps[i]!=v)++i;if(i==n)i=0;v=steps[(i+(back?n-1:1))%n];};
+        if(row==0)cycle(o.hp_mult,hp_steps,5);
+        if(row==1)cycle(o.exp_mult,mult_steps,4);
+        if(row==2)cycle(o.gold_mult,mult_steps,4);
+        return true;
+    }
+    if(screen()==ExtraScreen::video){
+        if(row==0)o.show_fps=!o.show_fps;
+        if(row==1)o.fps_limit=o.fps_limit==30?60:30;
+        if(row==2){o.quality=(o.quality+((p&extra_left)?3:1))%4;fb_present_quality=int(o.quality);}
+        if(row==3)o.output_height=o.output_height==720?1080:720;
+        if(row==4)o.gpu_frames=o.gpu_frames==1?2:1;
+        if(row==5){o.widescreen=!o.widescreen;fb_present_widescreen=int(o.widescreen);}
+        if(row==6)o.rumble=!o.rumble;
+        if(row==7)o.gpu_boost=!o.gpu_boost;
+    }
+    return true;
+}
+std::string ExtraMenu::title()const{return screen()==ExtraScreen::video?"VIDEO":screen()==ExtraScreen::saves?"PARTIDAS":screen()==ExtraScreen::imports?"IMPORTAR GCI":screen()==ExtraScreen::confirm_import?"CONFIRMAR":screen()==ExtraScreen::cheats?"TRUCOS":"EXTRA";}
+std::string ExtraMenu::label(unsigned row)const{
+    static const char* main[]={"Video y FPS","Partidas","Trucos","Idioma (al reiniciar)","Volver al juego"};
+    if(screen()==ExtraScreen::cheats){static const char* labels[]={"Vida (menos dano)","Experiencia","Oro","Volver"};return labels[row];}
+    static const char* video[]={"Mostrar FPS","Limite de FPS","Calidad de imagen","Resolucion de salida","Cola GPU (frames)","Relacion de aspecto","Vibracion (HD Rumble)","Reloj GPU (bateria)"};
+    if(screen()==ExtraScreen::saves){static const char* labels[]={"Arranque rapido","Importar .gci","Volver"};return labels[row];}
+    if(screen()==ExtraScreen::imports)return row<imports_.size()?imports_[row].substr(0,35):"Volver";
+    if(screen()==ExtraScreen::confirm_import)return row==0?"Cancelar":"Importar y salir";
+    return screen()==ExtraScreen::main?main[row]:video[row];
+}
+std::string ExtraMenu::value(unsigned row)const{
+    const auto& o=extra_options();
+    if(screen()==ExtraScreen::main)return row==4?"":row==3?(o.spanish?"Espanol":"English"):"A";
+    if(screen()==ExtraScreen::cheats){
+        if(row==3)return "";
+        const unsigned v=row==0?o.hp_mult:row==1?o.exp_mult:o.gold_mult;
+        if(row==0&&v==0)return "Infinita";
+        return v==1?"Normal":"x"+std::to_string(v);
+    }
+    if(screen()==ExtraScreen::saves)return row==0?(o.fast_start?"SI":"NO"):row==1?"A":"";
+    if(screen()==ExtraScreen::imports||screen()==ExtraScreen::confirm_import)return "";
+    if(screen()==ExtraScreen::video){
+        if(row==0)return o.show_fps?"SI":"NO";
+        if(row==1)return std::to_string(o.fps_limit);
+        if(row==2)return o.quality==3?"FSR 1":o.quality==2?"Realce":o.quality?"Suave":"Nitida";
+        if(row==3)return std::to_string(o.output_height)+"p";
+        if(row==4)return std::to_string(o.gpu_frames);
+        if(row==5)return o.widescreen?"16:9":"4:3";
+        if(row==6)return o.rumble?"SI":"NO";
+        return o.gpu_boost?"768 MHz":"Normal";
+    }
+    return "";
+}
+}

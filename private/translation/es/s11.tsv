@@ -1,0 +1,15 @@
+1		Junto al interruptor que abre el \nportón hay una nota clavada. \nParece escrita por un oficial \nKendarie.\n"El asalto empieza al amanecer. \nProgramar Mech para abrir el \nportón a las 0600."\n\n#YNOTA: Amanecerá en 10 minutos. \nDebes llegar a las murallas del \ncastillo antes.\n\nLa misión termina si Sol \nmuere.##
+2		No tienes fuerza suficiente para \nabrir esta puerta tú sola.\n\n
+3	Sol	Creo que se abrirá... \nEmpujemos juntos...
+4	Voz desconocida	Bienvenida a casa, Adriannu.\n\n\n\nAh, y el noble Sol. \nQué gusto volver a verte.\n\n
+5	Sol	¿Rashiannu? \n¿Qué haces aquí?
+6	Rashiannu	Los estábamos esperando. \nGracias por traerme la \nPiedra Rúnica.
+7	Rashiannu	Me temo que hay poco tiempo... \nEntrégame la Piedra Rúnica, \npor favor.
+8	Sol	¡¿Qué?! \n¡Es de Tara, no tuya!
+9	Rashiannu	Sin esa Piedra Rúnica no puedo \nusar nuestras cartas más poderosas. \nNo con estas copias baratas \nde los Kendarie.\n¡Yo soy la Reina! \nNecesito esa Piedra Rúnica para \nproteger a mi pueblo.\n
+10	Sol	¡Un momento!
+11	Rashiannu	Seguro que lo entiendes, querida \nhermana.\n\n\nSoy yo quien derrotará a los rebeldes \nKendarie. \nEspero que no te moleste ser nuestra \ninvitada un tiempo. Bienvenida a \nAlanjeh.
+12	Rashiannu	¡Llévenlos a la Torre Oeste!\n\n\n
+13	Hada Roja	Puedes hacer un combo solo de \norcos, ¿sabes? Necesitas 4 cartas \nde Orco para que funcione.\n\nNo digo que debas hacerlo, solo \ndigo que PODRÍAS hacerlo, si \nde verdad quisieras...\n
+14	Hada Roja	Algunas de esas maquinitas no \nhacen nada a menos que te acerques \nmucho.\n\nBill dijo que estaban muertas y fue \ndirecto a una, pero de repente \nempezó a pitar y a disparar. \nPobre Bill...
+15	Hada Roja	¡Había soldados por todas partes! \n¡Tuve mucho miedo!\n\n\nTú pareces mucho más amable que \nellos... ¿Crees que podría ir \ncontigo?\n

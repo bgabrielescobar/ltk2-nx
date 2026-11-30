@@ -1,0 +1,188 @@
+1	¿Entrar a este lugar?
+2	¿Salir de la partida y volver\nal menú principal?
+3	¿Abandonar la misión y volver\nal mapa del mundo?
+4	¿Ordenar las cartas por qué?
+5	¿Confirmar cambios del mazo?
+6	Este mazo no tiene cartas.\n¿Continuar de todos modos?
+7	Este mazo tiene más de\n30 cartas.
+8	¿Confirmar cambios del mazo?
+9	Este mazo no tiene cartas.\n¿Continuar de todos modos?
+10	Este mazo tiene más de\n30 cartas.
+11	¿Llamar al mazo "%s"?
+12	¿Renombrar el mazo a "%s"?
+13	¿Usar "%s" como nombre\nde tu personaje?
+14	Debes escribir un nombre.
+15	¿Crear una copia de este mazo?
+16	No hay espacio para más mazos.\n¿Borrar otro mazo y luego\nhacer la copia?
+17	¿Borrar este mazo y hacer\nuna copia del mazo\n "%s"?
+18	¿Cancelar la copia del mazo\ny volver al menú?
+19	¿Borrar este mazo?
+20	¿Crear un mazo nuevo?
+21	¿Sobrescribir los datos?
+22	¿Guardar datos?
+23	¿Cargar estos datos?
+24	Confirma la carta elegida.
+25	¿Cuántas cartas comprar?
+26	¿Cuántas cartas vender?
+27	¿Mejorar la carta %s\na la carta %s?
+28	¿Duplicar esta carta?
+29	Las cartas apostadas pasan\na ser del jugador que\ngane el torneo.\n¿Apostar?
+30	¿Salir del modo VS y volver \nal menú principal?
+31	No hay Memory Card en la ranura A
+32	No hay Memory Card en la ranura B
+33	La Memory Card de la ranura A no \nestá formateada. ¿Formatearla?
+34	La Memory Card de la ranura B no\nestá formateada. ¿Formatearla?
+35	Este juego no es compatible\ncon la Memory Card de la ranura A.
+36	Este juego no es compatible\ncon la Memory Card de la ranura B.
+37	Los datos de la Memory Card \nde la ranura A están dañados.\n¿Volver a formatearla?
+38	Los datos de la Memory Card \nde la ranura B están dañados.\n¿Volver a formatearla?
+39	La Memory Card de la ranura A \nno se puede usar.
+40	La Memory Card de la ranura B \nno se puede usar.
+41	Formateando la Memory Card\nde la ranura A.\n\nNo retires la Memory Card\nni apagues la consola.
+42	Formateando la Memory Card\nde la ranura B.\n\nNo retires la Memory Card\nni apagues la consola.
+43	No quedan archivos libres en la\nMemory Card de la ranura A. \nNo se puede crear una partida.
+44	No quedan archivos libres en la\nMemory Card de la ranura A. \nNo se puede crear una partida.
+45	No hay espacio suficiente en la \nMemory Card de la ranura A. Para \nguardar Lost Kingdoms II se \nnecesitan 1 archivo y 3 bloques.
+46	No hay espacio suficiente en la \nMemory Card de la ranura B. Para \nguardar Lost Kingdoms II se \nnecesitan 1 archivo y 3 bloques.
+47	Leyendo datos de la Memory Card\nde la ranura A.\n\nNo retires la Memory Card\nni apagues la consola.
+48	Leyendo datos de la Memory Card\nde la ranura B.\n\nNo retires la Memory Card\nni apagues la consola.
+49	No hay datos de Lost Kingdoms 2\nen la Memory Card\nde la ranura A.
+50	No hay datos de Lost Kingdoms 2\nen la Memory Card\nde la ranura B.
+51	Guardando datos del Jugador 1.\n\nNo retires la Memory Card\nni apagues la consola.
+52	Guardando datos del Jugador 2...\n\nNo retires la Memory Card\nni apagues la consola.
+53	Cargando datos del Jugador 1.\n\nNo retires la Memory Card\nni apagues la consola.
+54	Cargando datos del Jugador 2...\n\nNo retires la Memory Card\nni apagues la consola.
+55	No se encontró ninguna Memory Card.
+56	Error al guardar.
+57	Los datos guardados están dañados.
+58	Guardando datos...\n\nNo retires la Memory Card\nni apagues la consola.
+59	Cargando datos...\n\nNo retires la Memory Card\nni apagues la consola.
+60	No se guardarán datos\nporque no se encontró\nninguna Memory Card.\n¿Empezar de todos modos?
+61	Usa el menú de Memory Card\nde tu Nintendo GameCube \npara administrar los \narchivos guardados.
+62	No hay datos.
+63	Los datos están dañados.
+64	¿Guardar los resultados?
+65	La Memory Card de la ranura A\nllegó al máximo de archivos.\nNo se pueden crear más\narchivos.
+66	La Memory Card de la ranura B\nllegó al máximo de archivos.\nNo se pueden crear más\narchivos.
+67	No podrás guardar la partida\nsi empiezas a jugar.\n¿Continuar de todos modos?
+68	No se encuentra la Memory Card del J1.
+69	No se encuentra la Memory Card del J2.
+70	La Memory Card del Jugador 1 no\nes la misma de la que se\ncargaron los datos.
+71	La Memory Card del Jugador 2 no\nes la misma de la que se\ncargaron los datos.
+72	No se puede apostar porque \nsolo un jugador apostó \ncartas. ¿Empezar la batalla?
+73	¿Guardar datos del Jugador 1?
+74	¿Guardar datos del Jugador 2?
+75	No se encuentra el disco de \nLost Kingdoms 2.\nVuelve a insertar el\ndisco de Lost Kingdoms 2.
+76	La tapa del disco está abierta.\nPara seguir jugando,\ncierra la tapa del disco.
+80	Confirma la carta elegida.
+82	¿Dejar la batalla y volver a \nlos ajustes?
+83	¿Abandonar la misión y volver\nal mapa del mundo?
+84	Una o más cartas de tu mazo \nno se pueden usar porque el \nJuego Limpio está activo. ¿Seguir?
+85	¿Salir al mapa del mundo?
+86	Sol ha muerto.
+87	Se acabó el tiempo.
+90	¿Asumirás las responsabilidades \nde Katia?　 \n\nNOTA: Elige "Sí" para pasar las\ncartas de Lost Kingdoms a\nLost Kingdoms 2. Solo se\npuede hacer una vez.
+91	Preparando la transferencia de\nLost Kingdoms.\nInserta una Memory Card\ncon Lost Kingdoms.
+92	No hay datos de Lost Kingdoms\nen esta Memory Card.\n Reintentar\n Cancelar transferencia
+93	Tus datos de Lost Kingdoms\nse han transferido.
+94	Dejaste que mataran a Sol.
+95	¿Entrar a la tienda de cartas?\n Sí\n No
+96	¿Entrar al Laboratorio de Hadas?\n Sí\n No
+97	¿Asumirás las responsabilidades \nde Katia?
+100	OK
+101	SÍ
+102	NO
+103	SÍ
+104	NO
+105	Empezar de nuevo con el mismo mazo
+106	Número de carta
+107	Nivel de carta
+108	Magia necesaria
+109	Atributo
+110	Tipo
+111	Cancelar
+112	SÍ
+113	NO
+114	Elige las cartas a quitar
+115	Elige las cartas a quitar
+116	Volver a editar el mazo
+117	SÍ
+118	NO
+119	Elegir de nuevo de la lista
+120	Elige las cartas a quitar
+121	Elegir de nuevo de la lista
+122	SÍ
+123	CANCELAR
+150	No hay Memory Card\nen la ranura A
+151	No hay Memory Card\nen la ranura B
+152	No hay Memory Card en la ranura A.\nInserta una Memory Card.
+153	No hay Memory Card en la ranura B.\nInserta una Memory Card.
+154	Este juego no es compatible\ncon la Memory Card de la ranura A.
+155	Este juego no es compatible\ncon la Memory Card de la ranura B.
+156	Los datos de la Memory Card\nde la ranura A están dañados. \n¿Volver a formatearla?
+157	Los datos de la Memory Card \nde la ranura B están dañados.\n¿Volver a formatearla?
+158	La Memory Card de la ranura A\nno se puede usar.
+159	La Memory Card de la ranura B\nno se puede usar.
+160	Formateando la Memory Card\nde la ranura A.\nNo retires la Memory Card\nni apagues la consola.
+161	Formateando la Memory Card\nde la ranura B.\nNo retires la Memory Card\nni apagues la consola.
+162	No quedan archivos libres en la\nMemory Card de la ranura A.\nNo se puede crear una partida.
+163	No quedan archivos libres en la\nMemory Card de la ranura A. \nNo se puede crear una partida.
+164	No hay espacio suficiente en la \nMemory Card de la ranura A. Para \nguardar Lost Kingdoms II se \nnecesitan 1 archivo y 3 bloques.
+165	No hay espacio suficiente en la \nMemory Card de la ranura B. Para \nguardar Lost Kingdoms II se \nnecesitan 1 archivo y 3 bloques.
+166	Leyendo datos de la\nMemory Card de la ranura A.\nNo retires la Memory Card\nni apagues la consola.
+167	Leyendo datos de la\nMemory Card de la ranura B.\nNo retires la Memory Card\nni apagues la consola.
+168	No hay datos de Lost Kingdoms 2\nen la Memory Card\nde la ranura A.
+169	No hay datos de Lost Kingdoms 2\nen la Memory Card\nde la ranura B.
+170	Guardando datos del Jugador 1\nen la ranura A. \nNo retires la Memory Card\nni apagues la consola.
+171	Guardando datos del Jugador 1\nen la ranura B. \nNo retires la Memory Card\nni apagues la consola.
+172	Guardando datos del Jugador 2\nen la ranura A. \nNo retires la Memory Card\nni apagues la consola.
+173	Guardando datos del Jugador 2\nen la ranura B. \nNo retires la Memory Card\nni apagues la consola.
+174	Cargando datos del Jugador 1\nde la ranura A. \nNo retires la Memory Card\nni apagues la consola.
+175	Cargando datos del Jugador 1\nde la ranura B. \nNo retires la Memory Card\nni apagues la consola.
+176	Cargando datos del Jugador 2\nde la ranura A. \nNo retires la Memory Card\nni apagues la consola.
+177	Cargando datos del Jugador 2 \nde la ranura B. \nNo retires la Memory Card \nni apagues la consola.
+178	No se encontró ninguna Memory Card.
+179	Error al guardar.
+180	Los datos guardados están dañados.
+181	¿Sobrescribir estos datos?
+182	¿Guardar la partida?
+183	¿Cargar esta partida?
+184	Guardando datos\nen la ranura A.\nNo retires la Memory Card\nni apagues la consola.
+185	Guardando datos\nen la ranura B. \nNo retires la Memory Card\nni apagues la consola.
+186	Cargando datos\nde la ranura A. \nNo retires la Memory Card\nni apagues la consola.
+187	Cargando datos\nde la ranura B. \nNo retires la Memory Card\nni apagues la consola.
+188	¿Empezar de todos modos?
+189	Usa el menú de Memory Card\nde tu Nintendo GameCube\npara administrar los \narchivos guardados.
+190	No hay datos.
+191	Los datos están dañados.
+192	La Memory Card de la ranura A\nno es compatible con la partida\nde Lost Kingdoms 2.
+193	La Memory Card de la ranura B\nno es compatible con la partida\nde Lost Kingdoms 2.
+194	La Memory Card de la ranura A\nes de otra región.
+195	La Memory Card de la ranura B\nes de otra región.
+196	La Memory Card de la ranura A\nestá dañada y no se puede usar.
+197	La Memory Card de la ranura B\nestá dañada y no se puede usar.
+198	Dispositivo incorrecto en la\nranura A. Inserta una Memory Card.
+199	Dispositivo incorrecto en la\nranura B. Inserta una Memory Card.
+200	La Memory Card de la ranura A \nestá dañada y debe \nformatearse.
+201	La Memory Card de la ranura B \nestá dañada y debe \nformatearse.
+202	Accediendo. No toques la\nMemory Card de la ranura A\nni el botón de encendido.
+203	Accediendo. No toques la\nMemory Card de la ranura B\nni el botón de encendido.
+204	No hay espacio para crear una\npartida en la Memory Card de la\nranura A. Lost Kingdoms 2\nnecesita 1 archivo y 3 bloques.\nPuedes cargar y sobrescribir\nuna partida existente.
+205	No hay espacio para crear una\npartida en la Memory Card de la\nranura B. Lost Kingdoms 2\nnecesita 1 archivo y 3 bloques.\nPuedes cargar y sobrescribir\nuna partida existente.
+206	Esta partida de Lost Kingdoms 2\nestá dañada y debe borrarse.
+207	¡Se perderá lo no guardado!\n¿Ir a la pantalla de\nMemory Card?
+208	¿Cargar estos datos?
+210	No hay datos de Lost Kingdoms\nen la Memory Card\nde la ranura A.
+211	No hay datos de Lost Kingdoms\nen la Memory Card\nde la ranura B.
+212	Formatear la Memory Card \nborrará todos los datos \nguardados. ¿Quieres \nformatearla?
+220	Continuar
+221	Formatear
+222	Continuar
+223	Administrar Memory Card
+224	Borrar
+225	Cancelar
+226	Reintentar
+227	Seguir sin crear archivo nuevo
+228	Reintentar
+229	Administrar Memory Card
+230	Seguir sin crear archivo nuevo

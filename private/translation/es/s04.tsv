@@ -1,0 +1,24 @@
+1	Victor	¡Bah! ¡Arquitectura Kendarie! \nSiempre lo hacen todo más grande \nde lo necesario.
+2	Victor	Tara, escucha. Para entrar a Kendaria \nhay que pasar esta fortaleza.
+3	Victor	Quiero que te metas y encuentres \nel interruptor del portón principal.\nSeguro hay unos cuantos soldados \nadentro... Pero ya sabes qué hacer, ¿eh?
+4	Sol	Victor, es demasiado peligroso para \nuna sola persona. Iré con ella.
+5	Victor	No, tú no vas a ningún lado.\n\n\n
+6	Victor	Una patrulla Kendarie puede llegar \nen cualquier momento, así que te \nnecesitamos aquí. Además, Tara \nsabe cuidarse sola.
+7	Victor	¡¿Qué haces aquí, Tara?! \n¡Ese portón no se ve abierto!\n\n\n¡Entra y encuentra ese interruptor! \n¡Y no vuelvas hasta que hayas \nabierto el portón!\n
+8	Victor	Mira, Tara... \nNo te mando sola porque me guste \nmeterte en situaciones \npeligrosas.\nEs que eres la única de la Banda \ndel Escorpión en quien puedo \nconfiar esta misión.\n\nSi tú no lo haces... no lo hará \nnadie.\n\n
+9	Victor	Apúrate, Tara. Necesitamos ese portón \nabierto.
+10	Compañero	Los Kendarie usan esas malditas \nmáquinas suyas como \nsoldados.\n\nOí que esta fortaleza está repleta \nde esos "monstruos mecánicos"...\n\n
+11	Compañero	Por lo visto, algunos soldados \nKendarie saben usar Piedras \nRúnicas.\n\nLo bueno es que solo tienen \nimitaciones baratas que solo sirven \npara monstruos de bajo nivel.
+12	Compañero	Mira este lugar... \nUn puesto en medio de la nada... \nPero mira lo bien defendido \nque está...\nSupongo que los rumores eran \nciertos... Kendaria se prepara \npara la guerra.\n\nQue lo intenten. La Reina les dará \nuna lección... Jeje.\n\n
+13	Compañero	Si pasamos este fuerte, las cuevas \ndonde hacen las Piedras Rúnicas \ndeben estar muy cerca.\n\nY si lo piensas, de ahí debe haber \nsalido tu Piedra Rúnica. \nQuizá encuentres una de repuesto, \npor si esa se rompe...
+14		¿Accionar el interruptor del portón?\n Accionar\n No hacer nada
+15		Has encontrado la llave roja.
+16		Has encontrado la llave azul.
+17		Has encontrado la llave verde.
+18	Hada Roja	Las primeras Piedras Rúnicas las \nhicieron los dioses. ¿Lo sabías?\n\n\nPor eso una Maestra Rúnica puede \ncontrolar monstruos. Porque a los \nmonstruos también los crearon \nlos dioses.\nLo que no entiendo es cómo hacen \nlos Kendarie sus Piedras Rúnicas. \nYa no hay dioses, así que...\n
+19	Hada Roja	Esto es un depósito de agua. \nLos soldados de la fortaleza la \nusan para beber.\n\nSi rodean la fortaleza y la aíslan, \npueden sobrevivir semanas con \nesta agua.\n
+20	Hada Roja	Todo el mundo sabe que si pones 2 \nArbustos Vampiro juntos, se vuelven \nun árbol vampiro gigante. ¡Obvio!
+21	Hada Roja	Se supone que esto es solo un puesto \nfronterizo, pero te sorprendería \ncuánta gente pasa por aquí.\n\nEl único camino de Bhashea a \nKendaria pasa por aquí. Supongo \nque por eso... \n
+22	Sol	Contamos contigo para pasar esta \nfortaleza.
+23	Victor	¡Entra ya!
+24		Esta puerta parece cerrada con llave.

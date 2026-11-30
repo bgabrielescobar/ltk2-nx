@@ -1,0 +1,43 @@
+{
+  "repository": "https://github.com/dolphin-emu/dolphin",
+  "commit": "44a1e006d172b426c489581ee1c362b82438438d",
+  "license": "GPL-2.0-or-later",
+  "files": [
+    {
+      "file": "AX.h",
+      "source": "Source/Core/Core/HW/DSPHLE/UCodes/AX.h",
+      "original_sha256": "8636c79350dc7b800aae559eb9f5248fd2a375e3bc938b06d8bbe2a0760343c4",
+      "adapted_sha256": "d0acc48b7d8d3d70d98303d524846c1120aa3b09422550ec8a85bfec686c8722"
+    },
+    {
+      "file": "AXVoice.h",
+      "source": "Source/Core/Core/HW/DSPHLE/UCodes/AXVoice.h",
+      "original_sha256": "20de4f5e89eb4a625cb8f29b1d6fc0df8028a307cf396724aa69261d1b3c0396",
+      "adapted_sha256": "e7c8181be18ffc05c20859f12e06199b8abf2234aa94112cf88cff1241ec7cf2"
+    },
+    {
+      "file": "AXStructs.h",
+      "source": "Source/Core/Core/HW/DSPHLE/UCodes/AXStructs.h",
+      "original_sha256": "d1811f054621a824cd787bd26f8eda48a9f54322211554dddff8cc289fa68752",
+      "adapted_sha256": "b941451ffbb457e6c87620f7bb9e06167b8ff1f0151109b214624fa3c489bd7a"
+    },
+    {
+      "file": "DolphinAX.cpp",
+      "source": "Source/Core/Core/HW/DSPHLE/UCodes/AX.cpp",
+      "original_sha256": "92f89dac826751a3b18ae9ddf72e59966afd238184a05df0ba5c066db5e448fc",
+      "adapted_sha256": "1e152f8d4462834f36f16114608da095d111b2ce8e7453f375fef59e8574c8b0"
+    },
+    {
+      "file": "DSPAccelerator.h",
+      "source": "Source/Core/Core/DSP/DSPAccelerator.h",
+      "original_sha256": "36ece70c51fd64780c1b08987b79289c6d1d3731d2222b4da16db5c30ec839d5",
+      "adapted_sha256": "d66c4e942f58900f5ace4cb831392233521507ba185e9d8bef14263d2872fd5a"
+    },
+    {
+      "file": "DSPAccelerator.cpp",
+      "source": "Source/Core/Core/DSP/DSPAccelerator.cpp",
+      "original_sha256": "28734fcf6c9e0946c81aaa95a2026a9a65304643a43fe8d31d629622efb65cca",
+      "adapted_sha256": "bf90fb304d12f1bc6614cf0ba6f088d2fbce1745f5cb0882c98586e5aa5f88b1"
+    }
+  ]
+}

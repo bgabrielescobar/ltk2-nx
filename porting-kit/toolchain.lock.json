@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "gc_recomp": "5224b8cf0f3fb6611377ab9a3738c6388968d121",
+  "starlet": "46e0dcd746d3d52cb914c0359209f33c73559b1c",
+  "dolphin_ax": "44a1e006d172b426c489581ee1c362b82438438d",
+  "zstd": "794ea1b0afca0f020f4e57b6732332231fb23c70",
+  "dtk_version": "1.9.1",
+  "wsl_distribution": "Ubuntu-24.04",
+  "sdk_root": "/opt/devkitpro",
+  "memory": {"mem1_bytes": 25165824, "aram_bytes": 16777216, "locked_cache_bytes": 65536},
+  "reusable_components": ["full-runtime/portable.py", "full-runtime/memory_portable.cpp", "full-runtime/renderer_adapter.hpp", "full-runtime/ax", "switch-runtime/fs"],
+  "per_game_required": ["disc/DOL hashes", "SDK hook identification", "DSP hash/model", "unresolved dispatch review", "host and hardware validation"]
+}

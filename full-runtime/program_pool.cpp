@@ -1,0 +1,106 @@
+// See program_pool.hpp. The planning mirrors Starlet's GlesProgramBuilder::plan so a
+// listed program yields the same sources the renderer asks for; a mismatch only misses.
+#include "program_pool.hpp"
+#include "starlet/gx/direct.hpp"
+#include "starlet/gx/gles/program_cache.hpp"
+#include "starlet/gx/gles/program_list.hpp"
+#include <GLES3/gl32.h>
+#include <chrono>
+#include <mutex>
+#include <set>
+#include <unordered_map>
+#include <vector>
+
+namespace {
+struct Entry { std::string vertex, fragment; unsigned program; };
+std::mutex pool_mutex;
+std::unordered_multimap<std::uint64_t, Entry> pool;
+std::uint64_t hits = 0;
+std::uint64_t key(const std::string& v, const std::string& f) {
+    std::uint64_t h = 14695981039346656037ull;
+    for (const auto* text : {&v, &f}) {
+        for (unsigned char c : *text) { h ^= c; h *= 1099511628211ull; }
+        h ^= 0xff; h *= 1099511628211ull;
+    }
+    return h;
+}
+bool contains(std::uint64_t k, const std::string& v, const std::string& f) {
+    auto [a, b] = pool.equal_range(k);
+    for (; a != b; ++a) if (a->second.vertex == v && a->second.fragment == f) return true;
+    return false;
+}
+} // namespace
+
+unsigned fb_program_pool_take(const std::string& vertex, const std::string& fragment) {
+    std::lock_guard<std::mutex> lock(pool_mutex);
+    if (pool.empty()) return 0;
+    auto [a, b] = pool.equal_range(key(vertex, fragment));
+    for (; a != b; ++a) {
+        if (a->second.vertex != vertex || a->second.fragment != fragment) continue;
+        const unsigned program = a->second.program;
+        pool.erase(a);
+        ++hits;
+        return program;
+    }
+    return 0;
+}
+
+namespace fb {
+std::size_t program_pool_size() { std::lock_guard<std::mutex> lock(pool_mutex); return pool.size(); }
+std::uint64_t program_pool_hits() { std::lock_guard<std::mutex> lock(pool_mutex); return hits; }
+
+ProgramPrewarm prewarm_program_list(const std::string& path, double budget_ms, std::size_t max_programs) {
+    namespace sg = starlet::gx;
+    using clock = std::chrono::steady_clock;
+    ProgramPrewarm result;
+    const auto start = clock::now();
+    auto elapsed = [&] { return std::chrono::duration<double, std::milli>(clock::now() - start).count(); };
+    sg::GlesProgramCache disabled{std::string()}; // Never stores; link_program compiles.
+    std::set<std::vector<std::uint32_t>> seen;
+    for (auto words : sg::read_program_list(path)) {
+        if (!seen.insert(words).second) continue;
+        ++result.listed;
+        if (result.built >= max_programs || elapsed() >= budget_ms) { ++result.skipped_budget; continue; }
+        std::uint32_t options = 0;
+        if (words.size() == 103 && words[101] == sg::batched_program_word && words[102] && !(words[102] & ~sg::batched_options_mask)) {
+            options = words.back();
+            words.pop_back();
+        }
+        const bool batched = words.size() == 102 && words.back() == sg::batched_program_word;
+        const bool instanced = words.size() == 102 && words.back() == sg::instanced_program_word;
+        if (batched || instanced) words.pop_back();
+        // The recorded words carry the fetch mode of the device that drew them.
+        const auto fetch = static_cast<sg::FramebufferFetch>((words.empty() ? 0u : words[0] >> 16) & 0xfu);
+        try {
+            sg::State state;
+            sg::VertexLayout layout;
+            std::uint8_t latched = 0;
+            sg::DirectProgramResult planned;
+            if (!sg::direct_program_state(words, state, layout, &latched) ||
+                !(planned = sg::plan_direct_program(state, layout, fetch, sg::DirectShading::fast, batched,
+                                                    batched ? 0 : latched, instanced, options))) {
+                ++result.unusable;
+                continue;
+            }
+            const auto& p = *planned.program;
+            const auto k = key(p.vertex, p.fragment);
+            {
+                // Since 0.8.13 programs with equal sources share one GL program (shared_programs.inc),
+                // so one pooled copy per distinct source is enough.
+                std::lock_guard<std::mutex> lock(pool_mutex);
+                if (contains(k, p.vertex, p.fragment)) { ++result.duplicates; continue; }
+            }
+            const unsigned program = sg::link_program(p.vertex, p.fragment, disabled);
+            std::lock_guard<std::mutex> lock(pool_mutex);
+            pool.emplace(k, Entry{p.vertex, p.fragment, program});
+            ++result.built;
+        } catch (const std::exception&) {
+            ++result.failed;
+        }
+    }
+    // Complete the driver's work before the renderer's first frame uses the programs.
+    glFinish();
+    result.ms = elapsed();
+    return result;
+}
+} // namespace fb

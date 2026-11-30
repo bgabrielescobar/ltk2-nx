@@ -1,0 +1,4 @@
+object: private/disc/sys/main.dol
+hash: b8d405da9cf764a28052f93951ca2a5c71aaeb22
+symbols: private/analysis/symbols.txt
+splits: private/analysis/splits.txt

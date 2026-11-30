@@ -1,0 +1,94 @@
+0	Niña	¡Oigan... espérenme!\n¡Yo también quiero jugar!\n\n
+1	Niño	¿Por qué no juegas con tus amigos \nlos monstruos, rarita?\n\n
+2	Niño	Bueno, puedes jugar con nosotros... \n¡Si nos das esa piedra!
+3	Niño	¡Sí! Danos la piedra \ny jugamos todos juntos.\n\n
+4	Niña	¡No! Nunca se la daré. Me la dio \nmi mamá. Es muy importante \npara mí.
+5	Niña	No entiendo. \n¿Por qué todos son siempre tan \nmalos conmigo?\n
+6	Niña	No es mi culpa que ellos no tengan \npiedras mágicas...\n
+7	Aldeano	Esta es una estatua de nuestra \nprimera reina.\n\n\nLa Reina Katia usó el poder de los \ndioses para acabar con la guerra. \nUnió todo Argwyll en un solo reino.\n\nDesde entonces vivimos en paz. \n¡Gracias a los dioses por nuestras \nreinas!\n
+8	Aldeano	¿Sabes? Eres la primera persona \nque le cae bien a ese perro \ncallejero.\n
+9	Aldeano	¿El perro viejo con la cicatriz? \nMurió hace unos años.\n\n\nHabía una niña que le daba sobras \nde comida y jugaba con él, pero \neso fue hace mucho.\n\nUn día desapareció sin más. \nEse pobre perro nunca dejó que \nnadie más se le acercara.\n\nVivió muchos años; \nes una pena que estuviera solo \nal final...\n
+10		La tumba de un perro.
+11		Cerca de la tumba encuentras una \ncarta de XXXX.\n
+12	Joven	Este es el camino a la casa de Jarvi.
+13	Joven	La casa de Jarvi está en las afueras \ndel pueblo.\n\n\nPero si buscas a Jarvi, está en el \ndesierto tratando de cazar hadas.\n\n\nEspero que esté bien... ¡Dicen que las \ndunas están llenas de monstruos!\n
+14	Mujer	Recuerdo que hace muchos años, unos \nextraños dejaron aquí a una niña. \nLa abandonaron...\n\nEsa niña tenía una Piedra Rúnica \ncomo la tuya. Adoraba esa piedra. \nNo se la daba a nadie, \nno señor.\nDicen que esas Piedras Rúnicas son \ncaras. Recuerdo cuando unos hombres \ndel pueblo intentaron quitársela... \n¡Ay, debiste verlo! \nEsa niña los mandó a todos a volar. \nJijí. Supongo que no pudieron \ncon sus monstruos.\n\nTiempo después, una banda de \nmaleantes pasó por el pueblo y se \nla llevó. \nMe pregunto qué habrá sido de ella...
+15	Niña	¡Qué suerte tienes! \n¡Ojalá yo supiera usar una Piedra \nRúnica!\n
+16	Hombre	¿Has oído de una banda de ladrones \nque se hacen llamar la "Banda del \nEscorpión"?\n\nLlevan años robando a la gente por \naquí, pero por fin van a recibir \nlo que merecen.\n\n¡Así es! \nDicen que toda una tropa de soldados \nKendarie los está cazando ahora \nmismo. \nLa horca es poco para ellos. \n¡Ladrones asquerosos!
+17	Hombre	¿La Piedra Rúnica de la Reina? \nEs la única Piedra Rúnica \nverdadera. \n\nDicen que con esa piedra, \nla Reina puede controlar a un \ndios de verdad.
+18	Niño	¿Sabes qué? \nEl otro día estaba barriendo afuera \ny ¡encontré una carta mágica! La \nreconocí enseguida.
+19	Niño	Ojalá tuviera una Piedra Rúnica \npara poder usarla...
+20	Aldeano	Oí que los Kendarie copiaron sus \nPiedras Rúnicas de la verdadera, \nla que tiene la Reina.\n\nEsa piedra tuya \nla hicieron en Kendaria, ¿verdad?\n\n
+21	Aldeano	Los Kendarie usaron sus máquinas \ny Piedras Rúnicas para quitarles \nterritorio a otras regiones.\n\nMenos mal que tenemos a la Reina. \nLes dijo que pararan, \ny vaya que pararon...\n\nHasta los Kendarie le temen a su \nPiedra Rúnica...\n\n
+22	Aldeano	Oye, ¿has oído hablar del \nEfecto Z?\n Sí\n No
+23	Aldeano	Crees que ya lo sabes todo, ¿eh? \n¡Bah!
+24	Aldeano	Me lo contó un Kendarie... \nPor lo visto, el "Efecto Z" es una \nforma de potenciar una carta.\n\nGasta el doble de magia, pero si te \nenfrentas a un bicho difícil, \npuede ser justo lo que necesitas...\n\n#YNOTA: Pulsa el botón Z y el botón de \nla carta (#<A>#<B>#<X>#<Y>#Y) \npara poner la carta en modo \nPotenciado.\nLas cartas brillan azul en modo \nPotenciado.\n\n\nPulsa otra vez el botón de la carta \npara usarla potenciada.##
+25	Aldeano	Entonces... \n¿Sabes lo que son los Combos Z?\n Sí\n No
+27	Joven	Tienes una Morena de Fuego, una \nde Agua y una de Tierra, ¿no?\n\n\n¿Y si te dijera que puedo hacer \nuna carta de Fuegos Artificiales \ncon esas tres cartas tuyas?\n\n Suena bien, aquí tienes las cartas.\n ¿Bromeas? ¡Lárgate!\n\n
+28	Joven	No te arrepentirás. \nMe llevo estas cartas y me pongo \na trabajar.\n\nVuelve en un rato \ny tendré lista la carta de Fuegos \nArtificiales.
+29	Joven	Bueno, bueno... \nNo hace falta ponerse así, solo \nquiero ayudar. Si cambias de \nopinión, aquí estaré...
+30	Joven	Perdón, tu carta aún no está lista. \nVuelve en un rato.\n\n
+31	Joven	Ah, aquí estás. \nTu carta ya está lista, \nespero que te sirva...\n
+32	Joven	Oye, tienes una carta de Cabeza de \nPiedra y una de Armadura Fantasma, \n¿no?\n\nSi me dejas esas cartas, \npodría convertirlas en una carta \nde Talos. ¿Te interesa?\n\n Hazlo\n ¡Olvídalo, no soy tan tonta!\n\n
+33	Joven	¿Tienes una carta de Unicornio \ny una de Horus? \n\n\nPorque si me las das, \npuedo convertirlas en una carta \nde Pegaso.\n\n Sí, bueno, lo que sea\n ¡Lárgate!\n\n
+34	Joven	Excelente, excelente... \nMe quedo con estas dos cartas un \nrato.\n\nTendré lista la carta de Pegaso \nen un dos por tres...\n\n
+35	Joven	Bueno, bueno... \nNo hace falta ponerse así, solo \nquiero ayudar. Si cambias de \nopinión, aquí estaré...
+36	Joven	Oí que tenías una carta de \nUnicornio y una de Árbol Arquero...\n\n\nSi quieres hacer un trato, \nte cambio una carta de Centauro \npor esas dos.\n\n Claro, aquí tienes...\n ¡Ni en sueños!\n\n
+37	Joven	Veo que tienes una carta de \nUnicornio y una de Elfo... \n\n\n¿Qué tal una carta de Centauro? \nDame las otras dos \ny te doy un Centauro. ¿Te \nparece?\n Regateas duro, pero está bien\n ¿¡Estás loco!? ¡Ni hablar!\n\n
+39	Joven	¿Crees que puedes conseguirme una \nMorena de Fuego, una de Tierra \ny una de Agua? \n\nSi tuviera esas tres cartas, \npodría hacerte un nuevo tipo \nde carta.\n
+40	Joven	¿Podrías traerme una carta de \nCabeza de Piedra y una de \nArmadura Fantasma?\n\nCon esas 2 cartas, podría hacerte \nuna carta nueva y más poderosa.\n\n
+41	Joven	Si tuvieras una carta de Unicornio \ny una de Horus, podría hacer \nuna carta nueva y mejor.\n
+42	Joven	Si tuvieras una carta de Unicornio, \npodrías mezclarla con una de Elfo \no de Árbol Arquero y hacer una nueva...\n
+43	Pícaro	Oye, señorita... Qué bonita Piedra \nRúnica...\n\n\nTengo algo que necesitas... \nPor solo 1000 monedas de oro, \nte doy la mejor carta que \nhayas visto.\n Aquí tienes las 1000 monedas.\n ¡Vete al diablo!\n\n
+44	Pícaro	Buena elección, señorita.\n\n\n\nEsta carta es única. Puedes \nlanzársela a un monstruo enemigo, \ny créeme, ¡lo va a sentir!\n\n¡Y eso no es todo! Si rematas al \nmonstruo con esta carta, quedará \nsellado dentro de ella.\n\n¿Sabes lo que significa? \n¡Puedes convertir esta carta en la \ncarta que quieras!\n\nEl problema es que cuesta \nconseguirlas. Así que no la gastes \nen un Orco cualquiera, ¿eh?\n
+45	Pícaro	Bueno, tú te lo pierdes, niña.
+46	Pícaro	Ah, otra vez tú...\nNo puedes alejarte, ¿eh?\n\n\nTengo una carta de Captura, \npero te costará 2000 de oro.\n Dame la carta\n No hay trato
+47	Pícaro	Gracias, Tara. Vuelve cuando quieras.
+48	Pícaro	Bueno, tú te lo pierdes, niña.
+49	Pícaro	Las cartas de Captura cuestan 3000. \nEl precio no deja de subir...\n ¡Toma tus miserables 3000!\n No estoy tan desesperada.
+50	Pícaro	Una carta de Captura ahora cuesta \n5000. Parece que todos quieren una...\n Bueno, lo que sea, aquí está\n ¡Ni loca pago 5000 de oro!
+51	Pícaro	Las cartas de Captura cuestan 7000. \n¿No odias la inflación?\n Toma tu dinero y cállate.\n ¡Lárgate, sinvergüenza!
+52	Pícaro	Ahora tendré que pedirte 10,000 \npor una carta de Captura. \n¿Siquiera tienes 10,000 monedas \nde oro?\n ¿10,000? Sin problema.\n Demasiado caro para mí.\n\n
+53	Pícaro	El precio no deja de subir. \nLas cartas de Captura cuestan 15,000.\n Una miseria. Tómalo.\n ¿Estás loco?
+54	Pícaro	¡Hoy, y solo hoy, te doy una carta \nde Captura por 1,000!\n Trato hecho\n Gracias, pero no
+55	Pícaro	Subió el precio... \nAhora una Captura te costará \n20,000.\n\n Eres un canalla. Dame la carta.\n Eso ya es absurdo.
+56	Pícaro	No puedo darte una carta de Captura \npor menos de 30000. ¿Aún la quieres?\n Sí, vale cada moneda.\n ¡Oye! ¡No soy una mina de oro!
+57	Pícaro	Las cartas de Captura ya cuestan \n50,000. ¿Tienes el oro?\n Claro, aquí en mi bolsa...\n ¡Ni loca pago eso, sabandija!
+58	Pícaro	Las cartas de Captura cuestan 50,000, \ny te lo digo en serio, no van a \nsubir más.\n\n ¿Qué son 50,000 entre amigos?\n ¡No necesito tu carta elegante!
+59	Hada Roja	A las Hadas Rojas nos encanta jugar \na las escondidas. Sobre todo a \nescondernos.\n\nCuando me escondo, me quedo \nquieta... No me muevo aunque se \nacerque un humano. ¡Soy la mejor \nescondiéndome de mi clan!
+60	Hada Roja	¿Conoces a un humano llamado Jarvi?\n\n\n\nDicen que está reuniendo a todas \nlas Hadas Rojas de Argwyll.\n\n\nUna amiga me dijo que lo encontraría \nsi venía a este pueblo, pero no sé \ncómo es.\n\n¿Crees que podrías llevarme a la \ncasa de Jarvi?\n\n
+61	Hada Roja	Eres una ladrona, ¿verdad?\nUna noche te vi hablando con unos\nhombres con máscaras.\n¡Hablaban de robar cosas! \nPero no te preocupes... no te voy \na delatar con la gente del pueblo. \nEres demasiado linda para eso. \n
+62	Hada Roja	¿Has oído hablar de un Hagan?\n\n\n\nEs un tipo de Ogro.\nHay tres: Storm Hagan, \nRock Hagan y Bum Hagan.\n\nDicen que si juntas a los tres, \nhacen un truco especial...\n
+63	Hada Roja	¿Alguna vez viste un hada azul?\n\n\n\nLas Hadas Azules son parientes de \nnosotras, las Hadas Rojas. \nAunque no hablan tanto como \nnosotras, no son malas...\nSi ves una, intenta atraparla. \nAlgunas te curan \no te dejan volver a usar cartas \nya gastadas.
+64	Aldeano	Un "Combo Z" es un ataque especial \nque se activa con ciertas \ncombinaciones de cartas.\n\nPor ejemplo, oí que si usas un \nCuervo Oscuro y 2 Rayas Voladoras \na la vez, hacen un ataque \nespecial.\n#YNOTA: Usa el botón #<Z> junto con \nlos botones #<A>#<B>#<X>#<Y> para \nelegir las cartas del combo, igual \nque con el Efecto Z.\nAl principio las cartas brillan azul, \npero cuando tres cartas válidas de \ncombo están marcadas, las tres \nbrillan rojo.\nCuando brillen rojo, pulsa los \nbotones #<A>#<B>#<X>#<Y< para lanzar \nel Ataque Combo Z.##\n\nAhora que lo pienso, \ntengo aquí 2 cartas de Raya Voladora.\n\n\nTe las regalo, \nyo no puedo usarlas... \n\n
+65	Aldeano	Crees que ya lo sabes todo, ¿eh? \n¡Bah!
+66		Aquí hay un bote de basura.
+67	Joven	Sabia decisión. \nMe llevo estas cartas \ny me pongo a trabajar.\n\nVuelve en un rato \ny tendré lista la carta de Talos.\n\n
+68	Joven	Bueno, bueno... \nNo hace falta ponerse así, solo \nquiero ayudar. Si cambias de \nopinión, aquí estaré...
+69	Joven	No te arrepentirás, créeme. \nMe llevo estas dos cartas, \ngracias.\n\nTendré lista la carta de Centauro \nen un dos por tres.\n\n
+70	Joven	Bueno, bueno... \nNo hace falta ponerse así, solo \nquiero ayudar. \n\nSi cambias de opinión, aquí \nestaré...
+71	Pícaro	Oye, no tienes tanto dinero.
+72		En el bote de basura encuentras \nuna carta de SuperScrubber.
+73		Tiras algo de basura en el bote.
+74		Has obtenido basura.\nFelicidades.
+75		En el bote de basura encuentras \nuna carta de Mosca Larva.
+76		En el bote de basura encuentras \nuna carta de Duende.
+77	Aldeano	¿Ya te enteraste? ¡Los Kendarie \ninvadieron Alanjeh! \nY derrotaron al ejército de la \nreina... ¡Perros!\nDicen que los sobrevivientes huyeron \na la Catedral de Grenfoel.\n\n\nSi buscas a tu familia, muchacha, \nempieza por ahí. Toma el paso de \nlas Montañas Krasheen, es el \ncamino más rápido.
+78	Aldeano	Dicen que hay guerra en Alanjeh. \nMenos mal que en nuestro pueblito \nseguimos en paz.
+79	Niño	Vamos, ya
+80	Aldeano	Dicen que en Kendaria inventaron \nuna especie de criatura mecánica. \nHecha de hierro, dicen.\n\nConocí a uno que dijo haber visto \nuna de esas máquinas luchando \njunto a soldados Kendarie.
+81	Aldeano	Perdona, señorita, pero no pude \nevitar ver tu Piedra Rúnica. ¿Es \nverdad lo de los niveles?\n\nOí que cada vez que usas una carta \nde un atributo, sube tu nivel de \nhabilidad en ese atributo...\n\nY cuanto más alto el nivel, más \npoderosas las cartas que puedes \nusar. ¿Es verdad?\n\n#YCada carta requiere cierto nivel \nde habilidad para usarla \nsin problema.\n\nSi usas una carta de nivel mayor \nal tuyo, te costará el doble de \nPiedras Mágicas. ##
+82	Aldeano	No te había visto antes. \n¿De dónde vienes, forastera?
+83	Joven	Por aquí casi no vemos forasteros... \nEres la primera que veo en años.
+84	Aldeano	¿Ya subiste a lo alto de la colina?\n\n\n\nTenemos la mejor estatua de la Reina \nKatia de todo el reino. ¡No puedes \nvenir y no ver la estatua, no señora!
+85	Mujer	Vaya, qué ropa tan extraña usas.\n\n\n\nPensaría que una joven como tú \nquerría usar vestidos bonitos, \nno esos trapos tan rudos \nque llevas...
+86	Aldeano	Pues sí, hay una tienda de cartas \nen el pueblo.\n\n\nCreo que vende sobre todo a soldados \nKendarie del otro lado de la frontera, \npero quizá tenga algo que te \ninterese.\nMe dicen que el dueño no solo vende \ncartas, también hace copias y \nconvierte cartas de un tipo \nen otro.
+87	Mujer	¡Vaya! Si yo tuviera una Piedra \nRúnica, jamás la llevaría colgada \na la espalda así.\n\nImagina a todos los bandidos y \npícaros que la verían y querrían \nrobármela. ¡Ay, Dios!\n
+88	Niño	Yo cuido este caballo, señorita.\nLe doy de comer y lo atiendo.
+89	Aldeano	Qué vista, ¿no?\n\n\n\nMe encanta este lugar... Desde aquí \nse ve todo el pueblo.
+90	Aldeano	¿Has oído del Templo del Fuego?\n\n\n\nUna vez leí un libro sobre él, \ncuando visité la Catedral de \nGrenfoel. Sonaba tan mágico...\n
+91	Mujer	A ver, ¿qué iba a hacer de cenar \nhoy...?
+92	Niño	No aguanto las ganas de cenar...
+93	Aldeano	¡Oye! ¡Esa es mi casa! Te agradecería \nque no entraras sin permiso.
+94	Joven	Oí que había una forastera en el \npueblo...\n\n\nMe temo que no encontrarás nada \nemocionante en este pueblito.
+95		Esta puerta no se puede abrir.

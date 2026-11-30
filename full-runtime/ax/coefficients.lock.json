@@ -1,0 +1,10 @@
+{
+  "repository": "https://github.com/dolphin-emu/dolphin",
+  "commit": "44a1e006d172b426c489581ee1c362b82438438d",
+  "path": "Data/Sys/GC/dsp_coef.bin",
+  "bytes": 4096,
+  "sha256": "d7741279c2e8ec5c5fb318f8fbdd6de6bf583520d288e836a5383233a4238179",
+  "source_generator": "docs/DSP/free_dsp_rom/generate_coefs.py",
+  "description": "Dolphin free DSP ROM replacement; GPL-2.0-or-later; not a Nintendo dump",
+  "generated_header_sha256": "7bca96e216f1a3029cb230001b0272d38c72d7f1b44bfd97a2457568115640e5"
+}

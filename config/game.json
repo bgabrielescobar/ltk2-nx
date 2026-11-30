@@ -1,0 +1,13 @@
+{
+  "title": "Lost Kingdoms II",
+  "disc_id": "GR2E52",
+  "revision": 0,
+  "disc_sha1": "83eaa46670081b0782dd3920ef2c8c4f3c5a859d",
+  "disc_crc32": "116d9c73",
+  "dol_sha1": "b8d405da9cf764a28052f93951ca2a5c71aaeb22",
+  "dol_sha256": "603a4259d77aba8634301e71830450952f68a5262f5873dcfa7586692e193390",
+  "entry_point": "0x80003140",
+  "sda_base": "0x802F10A0",
+  "sda2_base": "0x802F1DC0",
+  "test_hardware": ["Switch V1 / Atmosphere", "Switch OLED / Atmosphere"]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "gc-recomp",
+  "repository": "https://github.com/Producdevity/gc-recomp",
+  "commit": "5224b8cf0f3fb6611377ab9a3738c6388968d121",
+  "scope": "standalone C emitter only; runtime not built",
+  "source_files": [
+    "recompiler/main.cpp",
+    "recompiler/emit.cpp",
+    "recompiler/image.cpp",
+    "recompiler/ppc.cpp"
+  ],
+  "compiler": {
+    "name": "MSVC x64",
+    "reported_version": "19.44.35229",
+    "installation": "C:/BuildTools2022",
+    "toolset_directory": "14.44.35207",
+    "flags": ["/std:c++17", "/EHsc", "/O2"]
+  },
+  "initial_binary_sha256": "7f5cbd790103489f259daef961d95060173f48332e1ee575b2583005d0ae7e5d",
+  "binary_hash_note": "Records the initial local build only; PE timestamp can change on rebuild. Source commit pins reproducibility."
+}

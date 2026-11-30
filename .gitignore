@@ -1,0 +1,24 @@
+# Game data, ROM, translated C, builds, logs and captures stay local.
+/private/*
+# ...except the Spanish translation text (our own work).
+!/private/translation/
+/private/translation/*
+!/private/translation/es/
+
+# Upstream checkouts (restore pinned revisions with porting-kit/bootstrap.ps1) and tool binaries.
+/research/
+/tools/bin/
+/tools/compiler-build/
+/tools/cache/
+/build/
+
+__pycache__/
+*.pyc
+*.nro
+*.elf
+*.rvz
+*.iso
+*.dol
+*.ppm
+*.png
+*.log

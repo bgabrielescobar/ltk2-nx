@@ -1,0 +1,89 @@
+1	ATRIB
+2	DEF
+3	NIVEL
+4	MAGIA
+5	PV
+6	EXP
+7	PIEDRAS
+8	DURACIÓN
+9	HAB.ÚNICA
+10	ALCANCE
+11	ATQ
+12	CURA
+13	ATQ ESPECIAL
+14	Núm.
+15	MAGIA TOTAL REQ
+16	DEMASIADO FUERTE
+17	SOLO MODO HISTORIA
+19	OBTENIDA
+20	FUEGO,
+21	AGUA,
+22	TIERRA,
+23	MADERA,
+24	NEUTRO,
+25	MECÁN.,
+26	INDEPENDIENTE
+27	AYUDANTE
+28	ARMA
+29	INVOCACIÓN
+30	TRANSFORMACIÓN
+31	MONSTRUOS DERROTADOS
+32	DAÑO TOTAL
+33	CARTAS USADAS
+34	NOTA
+35	QUEDAN %d
+36	G
+37	P
+38	E
+39	SONIDO
+40	ESTÉREO
+41	MONO
+42	ENVOLVENTE
+43	MÚSICA
+44	EFECTOS
+45	VIBRACIÓN
+46	SÍ
+47	NO
+48	CONTROLES
+49	TIPO 1
+50	TIPO 2
+51	TIPO 3
+52	EXP NECESARIA
+54	APUESTA
+55	MAZO EN BUCLE
+56	CAPTURA
+57	JUEGO LIMPIO
+58	¿TRAMPA L?
+59	¿JUEGO LIMPIO?
+60	LÍMITE DE TIEMPO
+61	JUGADOR 1
+62	JUGADOR 2
+63	En el modo Trampa L puedes poner trampas en las cartas del rival. ¡Si funciona, le robarás sus cartas en sus narices!
+64	Para poner una trampa, mantén el botón L y pulsa el botón ABXY de la carta en la que quieras ponerla.
+65	Si el Jugador 1 usa una carta de su mano que el Jugador 2 tenía con trampa, esa carta pasa al mazo del Jugador 2.
+66	Si crees que una de tus cartas tiene trampa, puedes revertirla y quedarte con una carta del rival.
+67	Para revertir una trampa, mantén el botón L y pulsa el botón ABXY de la carta que crees que tiene trampa.
+68	A la vista, las trampas son idénticas a las cartas con Efecto Z. Si ves que una carta del rival empieza a brillar, o prepara un Efecto Z o puso una trampa en tus cartas. Tú decides cuál es...
+69	Con la regla de "Juego Limpio"\nactivada, no se pueden\nusar estas cartas:
+70	ORO
+71	G
+72	Tu mazo está lleno. Quita %d carta(s).
+73	carta(s)
+82	CARTA
+83	ENEMIGO
+84	Tipo
+90	HABILIDADES
+100	Mover personaje
+101	Girar/acercar cámara
+102	Fijar cámara
+103	Usar cartas
+104	Acción
+105	Efecto Z/Combo Z
+106	Descartar cartas
+107	Reiniciar cámara
+108	Pantalla de menú
+109	Reiniciar
+140	ATRIBUTOS
+141	INM
+151	Guerrero de Kendarie
+152	Desconocido

@@ -1,0 +1,21 @@
+1	Forastero	Uran imghu Isamat...
+2		Has encontrado la Piedra Rúnica Olf.
+3	Gurd	Saludos, joven Tara. Bienvenida a \nla Arena Sagrada.\n\n\nAquí se entrenaban antiguamente las \nMaestras Rúnicas. Aquí puedes luchar \ncontra los mayores héroes y los \nmonstruos más letales de la historia.\nTara Grimface, ¿estás lista para ser \nuna verdadera Maestra Rúnica?\n\n
+4	Gurd	¿Has oído de un grupo de fanáticos \nque se hacen llamar \n"Isamat Urbur"? \n\nSon criaturas muy raras. Recitan \ntonterías y usan máscaras. \nSupongo que creen que eso lleva \na la "iluminación".\nUno de esos tipos indeseables vino \naquí. No me gusta que anden \nmerodeando por mi casa.\n\nCreo que está en una de las salas \ninteriores. Quién sabe qué tramará... \n¿Te importaría librarme \nde él?
+5	Gurd	¿Qué dices? \n¿El tipo de Isamat Urbur se volvió \nPiedra Rúnica cuando lo venciste?\n\nQué extraño... \nSolo los dioses antiguos tenían \nel poder de hacer Piedras Rúnicas... \nO eso creía.\nEn fin, gracias por librarme de él. \nA ver...\n\n\nAh, aquí está. Esto se le cayó al \ntipo de Isamat Urbur. No sé para \nqué sirve, pero quizá tú le \nencuentres un uso...
+6	Gurd	Cada una de las 4 salas a derecha e \nizquierda tiene un atributo distinto. \nSolo quien domina ese atributo \npuede entrar.\nSi no te dejan pasar, vuelve cuando \nhayas mejorado tu habilidad con \nese atributo.
+7	Gurd	Bueno, parece que la bestia que \ntrajeron los Kendarie hizo su \nguarida en el Castillo de Alanjeh.\n\nQuizá ya lo sepas, pero esa bestia \nes un resto del Dios de la \nArmonía.\n\nTras sellar a los dioses de la \nCreación y la Destrucción en Piedras \nRúnicas, el Dios de la Armonía se \nvolvió un muro de luz que divide \nel mundo en dos.\nAl hacerlo, dejó atrás su cuerpo. \nPor lo visto, los Kendarie dieron \ncon él e intentaron aprovecharlo.\n\nSé estas cosas porque yo misma \nnací del Dios de la Armonía.\n\n\nCuesta creerlo, ¿eh? Cuando el Dios \nde la Armonía dio su vida para ser \nla Gran Muralla Divisoria, yo vine \na este mundo.
+8	Gurd	¿Otra vez por aquí, eh? \nQué bien. \nEntrena todo lo que \nquieras...
+9		La puerta no se abre. \nAún no tienes suficiente habilidad \ncon el atributo Fuego.
+10		La puerta no se abre. \nAún no tienes suficiente habilidad \ncon el atributo Agua.
+11		La puerta no se abre. \nAún no tienes suficiente habilidad \ncon el atributo Tierra.
+12		La puerta no se abre. \nAún no tienes suficiente habilidad \ncon el atributo Madera.
+13		La puerta no se abre. \nQuizá olvidaste hacer \nalgo.
+14	Hada Roja	¿Encontraste las puertas de Fuego, \nAgua, Tierra y Madera?\n\n\nLa única forma de pasar de aquí es \nvencer a los seres que guardan \nesas puertas.\n
+15	Hada Roja	¿Viniste a medir tu fuerza contra \nlos maestros?
+16	Hada Roja	No debería decírtelo, pero... Si \ncombinas una carta de Rheebus y una \nde Hada, curarás aún más que \nde costumbre.
+17		¡Has encontrado\nuna carta de Nueh!
+18		¡Has encontrado\nuna carta de Gemini!
+19		¡Has encontrado\nuna carta de Liche!
+20		¡Has encontrado\nuna carta de Kraken!
+21		Has encontrado una llave con un \nemblema misterioso.
