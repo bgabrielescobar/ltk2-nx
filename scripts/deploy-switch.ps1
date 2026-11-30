@@ -23,6 +23,7 @@
 param(
     [string]$Version,                 # p. ej. 0.8.7; vacio = la mas alta en private/release
     [switch]$FromBuild,               # sube private/switch-runtime/lostkingdoms2-switch.nro (sin empaquetar)
+    [string]$NroPath,                 # con -FromBuild: otro NRO local (herramientas de prueba)
     [switch]$Build,                   # compila primero en WSL (implica -FromBuild)
     [switch]$PullLogs,                # trae los logs de la consola tras subir (o solo, con -NoUpload)
     [switch]$NoUpload,
@@ -126,7 +127,8 @@ if (-not $NoUpload) {
         $FromBuild = $true
     }
     if ($FromBuild) {
-        $nro = Join-Path $Private "switch-runtime\$NroName"
+        # -NroPath sube otro NRO (p. ej. tools\deko3d-poc\lk2-deko3d-poc.nro con -AppFolder lk2-deko3d-poc).
+        $nro = if ($NroPath) { (Resolve-Path $NroPath).Path } else { Join-Path $Private "switch-runtime\$NroName" }
         $label = "compilacion actual (sin empaquetar)"
     } else {
         $releases = Get-ChildItem (Join-Path $Private "release") -Directory |

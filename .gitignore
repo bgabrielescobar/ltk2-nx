@@ -22,3 +22,9 @@ __pycache__/
 *.ppm
 *.png
 *.log
+tools/deko3d-poc/build/
+tools/deko3d-poc/*.nro
+tools/deko3d-poc/*.elf
+tools/deko3d-poc/*.nacp
+tools/deko3d-poc/*.map
+tools/deko3d-poc/romfs/
