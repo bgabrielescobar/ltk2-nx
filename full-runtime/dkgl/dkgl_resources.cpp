@@ -65,6 +65,19 @@ void create_texture_storage(Texture& t, GLenum internal, uint32_t w, uint32_t h,
     write_image_descriptor(t);
 }
 
+bool level_ok(const Texture& t, GLint level, int64_t x, int64_t y, int64_t w, int64_t h, const char* what) {
+    bool ok = t.levels && level >= 0 && uint32_t(level) < t.levels && x >= 0 && y >= 0 && w > 0 && h > 0;
+    if (ok) {
+        const int64_t lw = std::max<int64_t>(1, int64_t(t.width) >> level), lh = std::max<int64_t>(1, int64_t(t.height) >> level);
+        ok = x + w <= lw && y + h <= lh;
+    }
+    static unsigned refused = 0;
+    if (!ok && refused++ < 16)
+        log("dkgl: refused %s: level %d rect %lld,%lld %lldx%lld on %ux%u x%u levels\n", what, level, (long long)x, (long long)y,
+            (long long)w, (long long)h, t.width, t.height, t.levels);
+    return ok;
+}
+
 DkImageView view_of(Texture& t, GLint level) {
     DkImageView v;
     dkImageViewDefaults(&v, &t.image);
@@ -73,7 +86,7 @@ DkImageView view_of(Texture& t, GLint level) {
 }
 
 static void upload_level(Texture& t, GLint level, GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, GLenum type, const void* data) {
-    if (!data || w <= 0 || h <= 0 || !t.levels) return;
+    if (!data || !level_ok(t, level, x, y, w, h, "texture upload")) return;
     if (type != GL_UNSIGNED_BYTE) { log("dkgl: texture upload type 0x%x unsupported\n", type); return; }
     const uint32_t bpp = format == GL_RGBA ? 4 : format == GL_RG ? 2 : 1;
     const uint32_t bytes = uint32_t(w) * uint32_t(h) * bpp;

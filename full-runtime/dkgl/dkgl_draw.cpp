@@ -114,7 +114,8 @@ void bind_target() {
     // Work into the previous target finishes before anything samples it.
     dkCmdBufBarrier(cmd(), DkBarrier_Fragments, DkInvalidateFlags_Image | DkInvalidateFlags_L2Cache);
     DkImageView cv{}, dv{};
-    if (color && color->levels) cv = view_of(*color, level);
+    if (color && !level_ok(*color, level, 0, 0, 1, 1, "color target")) color = nullptr;
+    if (color) cv = view_of(*color, level);
     if (depth && depth->levels) dv = view_of(*depth);
     const DkImageView* colors[1] = {&cv};
     dkCmdBufBindRenderTargets(cmd(), (color && color->levels) ? colors : nullptr, (color && color->levels) ? 1 : 0,
@@ -151,8 +152,8 @@ void emit_fixed_state() {
     DkRasterizerState rs;
     dkRasterizerStateDefaults(&rs);
     rs.cullMode = !c.cull ? DkFace_None : c.cull_face == GL_FRONT ? DkFace_Front : c.cull_face == GL_BACK ? DkFace_Back : DkFace_FrontAndBack;
-    // Images keep GL's row order with an upper-left origin, so the visual winding is mirrored.
-    rs.frontFace = c.front_face == GL_CCW ? DkFrontFace_CW : DkFrontFace_CCW;
+    // Lower-left origin: GL's winding as is (the upper-left attempt culled floors and faces).
+    rs.frontFace = c.front_face == GL_CCW ? DkFrontFace_CCW : DkFrontFace_CW;
     dkCmdBufBindRasterizerState(cmd(), &rs);
     DkColorState cs;
     dkColorStateDefaults(&cs);
@@ -419,7 +420,8 @@ void glBlitFramebuffer(GLint sx0, GLint sy0, GLint sx1, GLint sy1, GLint dx0, GL
     const DkImageRect d = {uint32_t(std::min(dx0, dx1)), uint32_t(std::min(dy0, dy1)), 0, uint32_t(std::abs(dx1 - dx0)), uint32_t(std::abs(dy1 - dy0)), 1};
     dkCmdBufBarrier(cmd(), DkBarrier_Fragments, 0);
     auto blit = [&](Texture* a, GLint al, Texture* b, GLint bl) {
-        if (!a || !b || !a->levels || !b->levels) return;
+        if (!a || !b || !level_ok(*a, al, s.x, s.y, s.width, s.height, "blit source") ||
+            !level_ok(*b, bl, d.x, d.y, d.width, d.height, "blit destination")) return;
         DkImageView sv = view_of(*a, al), dv = view_of(*b, bl);
         dkCmdBufBlitImage(cmd(), &sv, &s, &dv, &d, flags, 0);
     };
@@ -440,7 +442,7 @@ void glCopyTexSubImage2D(GLenum, GLint level, GLint xo, GLint yo, GLint x, GLint
     GLint src_level;
     Texture* src = read_color(src_level);
     Texture* dst = c.active_texture < c.texture_units.size() ? texture(c.texture_units[c.active_texture]) : nullptr;
-    if (!src || !dst || !src->levels || !dst->levels || w <= 0 || h <= 0) return;
+    if (!src || !dst || !level_ok(*src, src_level, x, y, w, h, "copy source") || !level_ok(*dst, level, xo, yo, w, h, "copy destination")) return;
     DkImageView sv = view_of(*src, src_level), dv = view_of(*dst, level);
     const DkImageRect s = {uint32_t(x), uint32_t(y), 0, uint32_t(w), uint32_t(h), 1};
     const DkImageRect d = {uint32_t(xo), uint32_t(yo), 0, uint32_t(w), uint32_t(h), 1};
@@ -455,7 +457,7 @@ void glReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, GLenum 
     if (format != GL_RGBA || type != GL_UNSIGNED_BYTE) { log("dkgl: glReadPixels format 0x%x/0x%x unsupported\n", format, type); return; }
     GLint level;
     Texture* src = read_color(level);
-    if (!src || !src->levels) return;
+    if (!src || !level_ok(*src, level, x, y, w, h, "readback")) return;
     DkImageView sv = view_of(*src, level);
     const DkImageRect r = {uint32_t(std::max(0, x)), uint32_t(std::max(0, y)), 0, uint32_t(w), uint32_t(h), 1};
     dkCmdBufBarrier(cmd(), DkBarrier_Fragments, 0);

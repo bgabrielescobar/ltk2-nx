@@ -83,7 +83,8 @@ bool create_device() {
     if (g.device) return true;
     DkDeviceMaker dm;
     dkDeviceMakerDefaults(&dm);
-    dm.flags = DkDeviceFlags_DepthMinusOneToOne | DkDeviceFlags_OriginUpperLeft;
+    // GL's conventions exactly: lower-left window origin (row 0 = bottom, GL's winding) and -1..1 depth.
+    dm.flags = DkDeviceFlags_DepthMinusOneToOne | DkDeviceFlags_OriginLowerLeft;
     dm.cbDebug = debug_callback;
     g.device = dkDeviceCreate(&dm);
     if (!g.device) return false;
@@ -385,9 +386,8 @@ void present() {
     dkImageViewDefaults(&dst, &g.swap_images[slot]);
     DkImageRect r = {0, 0, 0, c.back_width, c.back_height, 1};
     dkCmdBufBarrier(g.cmd, DkBarrier_Fragments, 0);
-    // No flip: the 0.8.32 console run showed FlipY turned the picture upside down, so the
-    // swapchain already presents GL's bottom-up rows the right way round.
-    dkCmdBufBlitImage(g.cmd, &src, &r, &dst, &r, DkBlitFlag_FilterNearest | DkBlitFlag_ModeBlit, 0);
+    // With the lower-left origin row 0 is GL's bottom row; the swapchain shows row 0 at the top.
+    dkCmdBufBlitImage(g.cmd, &src, &r, &dst, &r, DkBlitFlag_FlipY | DkBlitFlag_FilterNearest | DkBlitFlag_ModeBlit, 0);
     dkCmdBufBarrier(g.cmd, DkBarrier_Fragments, 0);
     flush();
     dkQueuePresentImage(g.queue, g.swapchain, slot);

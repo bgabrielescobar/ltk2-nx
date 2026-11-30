@@ -160,6 +160,9 @@ LoadedShader* load_shader(GLenum type, const std::string& source, std::string& e
 uint64_t fnv1a64(const std::string&);
 
 DkImageView view_of(Texture&, GLint level = 0);
+// Whether level exists and the rectangle fits in it; deko3d aborts the program otherwise (Mesa
+// ignores such calls). The first refusals are logged.
+bool level_ok(const Texture&, GLint level, int64_t x = 0, int64_t y = 0, int64_t w = 1, int64_t h = 1, const char* what = "");
 void mark_draw_target_dirty();
 Texture* default_color();
 Texture* default_depth();
