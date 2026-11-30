@@ -11,6 +11,7 @@ namespace {
 constexpr uint32_t kCmdChunk = 1u << 20;          // command memory chunk
 constexpr uint32_t kRingSize = 48u << 20;         // transient uploads
 constexpr uint32_t kImageDescriptors = 8192, kSamplerDescriptors = 1024;
+constexpr uint32_t kGuard = 64u << 10; // mapped slack after buffer blocks and the ring
 
 struct Device {
     DkDevice device = nullptr;
@@ -117,7 +118,7 @@ bool create_device() {
     cm.cbAddMem = add_command_memory;
     g.cmd = dkCmdBufCreate(&cm);
     DkMemBlockMaker m;
-    dkMemBlockMakerDefaults(&m, g.device, kRingSize);
+    dkMemBlockMakerDefaults(&m, g.device, kRingSize + kGuard);
     m.flags = DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached;
     g.ring = dkMemBlockCreate(&m);
     const uint32_t descriptor_bytes = (kImageDescriptors + kSamplerDescriptors) * 32;
@@ -167,12 +168,14 @@ Alloc Heap::alloc(uint32_t size, uint32_t align) {
         if (pass == 0) {
             process_releases();
             const uint32_t bytes = std::max(block_size_, (size + align + DK_MEMBLOCK_ALIGNMENT) & ~(DK_MEMBLOCK_ALIGNMENT - 1));
+            const uint32_t usable = bytes;
             DkMemBlockMaker m;
             dkMemBlockMakerDefaults(&m, g.device, bytes);
             m.flags = flags_;
+            if (!(flags_ & DkMemBlockFlags_Image)) m.size = usable + kGuard;
             DkMemBlock mem = dkMemBlockCreate(&m);
             if (!mem) { log("dkgl: out of GPU memory (%u bytes)\n", bytes); return {}; }
-            blocks_.push_back({mem, bytes, {{0u, bytes}}});
+            blocks_.push_back({mem, usable, {{0u, usable}}});
         }
     }
     return {};

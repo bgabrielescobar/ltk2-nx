@@ -187,7 +187,7 @@ bool emit_program(Program& pr) {
     auto upload = [&](std::vector<uint8_t>& data, bool& dirty, DkGpuAddr& addr, int binding, DkStage stage) {
         if (data.empty() || binding < 0) return;
         if (dirty || pr.upload_seq != seq || !addr) {
-            Alloc a = transient(uint32_t(data.size()), DK_UNIFORM_BUF_ALIGNMENT);
+            Alloc a = transient(uint32_t((data.size() + 255) & ~size_t(255)), DK_UNIFORM_BUF_ALIGNMENT);
             if (!a) return;
             std::memcpy(a.cpu, data.data(), data.size());
             addr = a.gpu;
@@ -210,7 +210,10 @@ void emit_uniform_buffers() {
         Buffer* b = r.buffer ? buffer(r.buffer) : nullptr;
         if (!b || !b->memory) continue;
         uint32_t size = r.size ? uint32_t(r.size) : b->size - uint32_t(r.offset);
-        size = std::min<uint32_t>((size + 255) & ~255u, DK_UNIFORM_BUF_MAX_SIZE);
+        // Never past the allocation (the GPU faults on unmapped reads).
+        const uint32_t room = b->memory.size > uint32_t(r.offset) ? b->memory.size - uint32_t(r.offset) : 0;
+        size = std::min<uint32_t>(std::min<uint32_t>((size + 255) & ~255u, room), DK_UNIFORM_BUF_MAX_SIZE);
+        if (!size) continue;
         const DkGpuAddr addr = b->memory.gpu + DkGpuAddr(r.offset);
         dkCmdBufBindUniformBuffer(cmd(), DkStage_Vertex, i, addr, size);
         dkCmdBufBindUniformBuffer(cmd(), DkStage_Fragment, i, addr, size);
