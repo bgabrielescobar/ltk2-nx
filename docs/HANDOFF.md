@@ -91,3 +91,5 @@ The user writes in Spanish: answer in Spanish, briefly.
   - `dkgl: memblock <kind> gpu=0x... size=0x...` logged for every block, to locate page fault addresses.
   - The trace is dumped on the actual `entered error state`.
 - If the log shows foreign calls: fix the caller, or serialize. If it shows none: test with `no-gl-worker.flag`, then go back to hypothesis 1 (command memory).
+- **Result of d01a627:** no GL calls from other threads, so that hypothesis is ruled out. The page fault (Read) lands exactly at **the end of the second command chunk** (`memblock command gpu=0x511640000 size=0x100000` → fault at `0x511740000`), in 2 of 2 sessions. The GPU reads past the end of the command memory.
+- Fix (next commit): `kCmdChunk` = 4 MiB, plus 64 KiB of zeroed guard after each chunk, plus `cmdchunk` in the trace. Uploaded, **untested**.

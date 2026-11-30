@@ -10,7 +10,10 @@
 
 namespace dkgl {
 namespace {
-constexpr uint32_t kCmdChunk = 1u << 20;          // command memory chunk
+constexpr uint32_t kCmdChunk = 4u << 20;          // command memory chunk (handed to deko3d)
+// The GPU's command fetcher reads past the end of a chunk: the console faulted (Read) exactly at
+// the end of the second 1 MiB chunk, every session. Zeroed mapped slack after each chunk.
+constexpr uint32_t kCmdGuard = 64u << 10;
 constexpr uint32_t kRingSize = 48u << 20;         // transient uploads
 constexpr uint32_t kImageDescriptors = 8192, kSamplerDescriptors = 1024;
 constexpr uint32_t kGuard = 64u << 10; // mapped slack after buffer blocks and the ring
@@ -63,15 +66,17 @@ void add_command_memory(void*, DkCmdBuf cmd, size_t min) {
         if (int(i) != g.active_chunk && done(g.chunks[i].seq)) {
             g.active_chunk = int(i);
             g.chunks[i].seq = recording_seq();
+            trace("cmdchunk", int64_t(i), int64_t(min));
             dkCmdBufAddMemory(cmd, g.chunks[i].mem, 0, kCmdChunk);
             return;
         }
     DkMemBlockMaker m;
-    dkMemBlockMakerDefaults(&m, g.device, kCmdChunk);
-    m.flags = DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached;
+    dkMemBlockMakerDefaults(&m, g.device, kCmdChunk + kCmdGuard);
+    m.flags = DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached | DkMemBlockFlags_ZeroFillInit;
     g.chunks.push_back({dkMemBlockCreate(&m), recording_seq()});
     log("dkgl: memblock command gpu=0x%llx size=0x%x\n", (unsigned long long)dkMemBlockGetGpuAddr(g.chunks.back().mem), kCmdChunk);
     g.active_chunk = int(g.chunks.size() - 1);
+    trace("cmdchunk_new", g.active_chunk, int64_t(min));
     dkCmdBufAddMemory(cmd, g.chunks.back().mem, 0, kCmdChunk);
 }
 
