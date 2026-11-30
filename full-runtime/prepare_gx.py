@@ -455,7 +455,7 @@ constexpr char magic''')
                 text=once(text,"                                           wide_registers(state), p->z_texture, (batched_options & batched_zero_alpha) != 0, vertex_fog);\n",
                     "                                           wide_registers(state), p->z_texture, (batched_options & batched_zero_alpha) != 0, vertex_fog);\n"
                     "        if (fb_uber_enabled() && fb_uber_supported(*p)) p->fragment = fb_uber_fragment_source(*p);\n")
-                text=once(text,"namespace starlet::gx {",'extern "C" int fb_efb_scale;\nnamespace starlet::gx {')
+                text=once(text,"namespace starlet::gx {",'extern "C" int fb_efb_scale;\nextern "C" { int fb_uber_active = -1; } // see uber_shader.inc\nnamespace starlet::gx {')
                 text=once(text,"namespace starlet::gx {",(ROOT/"full-runtime/range_bias_note.inc").read_text(encoding="utf-8")+"namespace starlet::gx {")
                 text=once(text,message,
                     "            fb_gx_range_bias_note(unsigned(d.sampler.wrap_s), unsigned(d.sampler.wrap_t), scale.s, scale.t,\n"

@@ -558,7 +558,7 @@ static void runtime_main(void*) {
         padInitialize(&pads[3], HidNpadIdType_No4);
         for (int i = 0; i < 4; ++i) padUpdate(&pads[i]);
         fb_si_rumble_callback = apply_rumble;
-        gcrt::log("Lost Kingdoms II native port 0.8.29\n");
+        gcrt::log("Lost Kingdoms II native port 0.8.30\n");
         gcrt::log("BUILD inline_guest_access=1 gx_wake_on_wait=1 pc_sampler=2 shader_list_merge=1 exit_hold_ms=1500 deferred_efb=1 log_buffered=1 cheats=1 range_bias=approximate audio_drc=2pct audio_ring=fade5ms_resume60ms_drain6pct gpu_boost_option=1 skip_rejected=1 cylindrical=approximate shared_programs=1 program_limit=4096 disc_patch=1 language_option=1 texture_stats=1 async_shaders=opt-in system_load=1 thp_native=1 anisotropy=1 ui=roboto efb_scale=option efb_snapshots=1 prewarm_duplicates=0 efb_margin=64x2 log_flush_thread=1 log_line_flush=0 profiler=opt-in\n");
         gcrt::log("LOG_ARCHIVE previous=%s error=%d append=%d\n",archive.path.c_str(),archive.error,archive.error!=0);
     }
@@ -644,6 +644,15 @@ static void runtime_main(void*) {
         const auto warm=fb::prewarm_program_list("sdmc:/switch/lostkingdoms2/shader-cache/programs.list",25000.0,2048);
         gcrt::log("SHADER_PREWARM listed=%zu built=%zu unusable=%zu failed=%zu duplicates=%zu over_budget=%zu ms=%.0f\n",
             warm.listed,warm.built,warm.unusable,warm.failed,warm.duplicates,warm.skipped_budget,warm.ms);
+        if(warm.uber_built||warm.uber_disabled)
+            gcrt::log("UBERSHADER_PREWARM built=%zu max_link_ms=%.0f state=%s\n",warm.uber_built,warm.uber_max_ms,
+                warm.uber_disabled?"disabled (link too slow; option reset to Normal)":"on");
+        // A driver too slow for the ubershader would cost the same wait on every start: the option
+        // goes back to Normal, so the next start prewarms the specialised shaders only.
+        if(warm.uber_disabled&&fb::extra_options().ubershader){
+            fb::extra_options().ubershader=false;
+            fb::save_extra_options(settings_path);
+        }
     }else gcrt::log("SHADER_PREWARM disabled binaries=%d\n",binary_formats>0);
     if(access("sdmc:/switch/lostkingdoms2/normal-clock.flag",F_OK)!=0){
         const auto state=cpu_clock.open(1785000000u);

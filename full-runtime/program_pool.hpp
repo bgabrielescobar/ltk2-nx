@@ -13,6 +13,11 @@ namespace fb {
 struct ProgramPrewarm {
     std::size_t listed = 0, built = 0, unusable = 0, failed = 0, skipped_budget = 0, duplicates = 0;
     double ms = 0;
+    // 0.8.30: ubershader programs linked and the slowest link; uber_disabled when one took longer
+    // than the limit, which switches the session to specialised shaders.
+    std::size_t uber_built = 0;
+    double uber_max_ms = 0;
+    bool uber_disabled = false;
 };
 // GL thread, before the renderer draws. Stops after budget_ms or max_programs.
 ProgramPrewarm prewarm_program_list(const std::string& path, double budget_ms, std::size_t max_programs);

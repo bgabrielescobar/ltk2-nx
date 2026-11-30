@@ -5,6 +5,7 @@
 #include "starlet/gx/gles/program_cache.hpp"
 #include "starlet/gx/gles/program_list.hpp"
 #include <GLES3/gl32.h>
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -14,7 +15,13 @@
 #include <unordered_map>
 #include <vector>
 
+extern "C" int fb_uber_active;
 namespace {
+// FB_UBER_LINK_LIMIT_MS overrides the 1500 ms limit of one ubershader link.
+double uber_link_limit_ms() {
+    static const double limit = [] { const char* e = std::getenv("FB_UBER_LINK_LIMIT_MS"); return e ? std::atof(e) : 1500.0; }();
+    return limit;
+}
 struct Entry { std::string vertex, fragment; unsigned program; bool async = false; int link = 0, blocks = 0; };
 std::mutex pool_mutex;
 std::unordered_multimap<std::uint64_t, Entry> pool;
@@ -138,7 +145,18 @@ ProgramPrewarm prewarm_program_list(const std::string& path, double budget_ms, s
                 std::lock_guard<std::mutex> lock(pool_mutex);
                 if (contains(k, p.vertex, p.fragment)) { ++result.duplicates; continue; }
             }
+            const bool uber = p.fragment.find("// fb ubershader") != std::string::npos;
+            const double link_start = elapsed();
             const unsigned program = sg::link_program(p.vertex, p.fragment, disabled);
+            if (uber) {
+                glFinish();
+                const double link_ms = elapsed() - link_start;
+                ++result.uber_built;
+                result.uber_max_ms = std::max(result.uber_max_ms, link_ms);
+                // A driver this slow would stall play far longer than the shaders it replaces:
+                // later programs plan specialised sources (fb_uber_active, see uber_shader.inc).
+                if (link_ms > uber_link_limit_ms()) { fb_uber_active = 0; result.uber_disabled = true; }
+            }
             std::lock_guard<std::mutex> lock(pool_mutex);
             pool.emplace(k, Entry{p.vertex, p.fragment, program});
             ++result.built;

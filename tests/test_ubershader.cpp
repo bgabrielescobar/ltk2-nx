@@ -7,6 +7,7 @@
 #include <EGL/egl.h>
 #include <GLES3/gl31.h>
 #include <cassert>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <random>
@@ -139,7 +140,7 @@ int main(int argc, char** argv) {
 
     std::set<std::string> seen;
     unsigned tested = 0, unsupported = 0, failed = 0;
-    double worst_fraction = 0;
+    double worst_fraction = 0, fast_ms = 0, uber_ms = 0;
     for (int arg = 1; arg < argc; ++arg)
     for (auto words : read_program_list(argv[arg])) {
         std::uint32_t options = 0;
@@ -157,8 +158,18 @@ int main(int argc, char** argv) {
         const auto& p = *r.program;
         if (!seen.insert(p.vertex + '\1' + p.fragment + '\1' + std::to_string(options)).second) continue;
         if (!fb_uber_supported(p)) { ++unsupported; continue; }
+        // FB_UBER_TEST_LIMIT=n stops after n programs (driver dumps of one program).
+        if (const char* limit = std::getenv("FB_UBER_TEST_LIMIT"); limit && tested >= unsigned(std::atoi(limit))) break;
         const auto vertex = test_vertex(p.vertex);
-        const GLuint fast = link(vertex, p.fragment), uber = link(vertex, fb_uber_fragment_source(p));
+        const auto t0 = std::chrono::steady_clock::now();
+        const GLuint fast = link(vertex, p.fragment);
+        glFinish();
+        const auto t1 = std::chrono::steady_clock::now();
+        const GLuint uber = link(vertex, fb_uber_fragment_source(p));
+        glFinish();
+        const auto t2 = std::chrono::steady_clock::now();
+        fast_ms += std::chrono::duration<double, std::milli>(t1 - t0).count();
+        uber_ms = std::max(uber_ms, std::chrono::duration<double, std::milli>(t2 - t1).count());
         std::int32_t config[68];
         fb_uber_config(p, config);
         // Self-check of the comparison: FB_UBER_TEST_CORRUPT=1 swaps the first stage's colour inputs a and b.
@@ -198,8 +209,9 @@ int main(int argc, char** argv) {
         }
         glDeleteProgram(fast); glDeleteProgram(uber);
     }
-    std::printf("ubershader: %u programs compared, %u unsupported (indirect/Z texture), %u mismatched, worst %.3f%% pixels\n", tested,
-                unsupported, failed, worst_fraction * 100.0);
+    std::printf("ubershader: %u programs compared, %u unsupported (indirect/Z texture), %u mismatched, worst %.3f%% pixels; "
+                "link: specialised avg %.1f ms, ubershader max %.1f ms\n", tested, unsupported, failed, worst_fraction * 100.0,
+                tested ? fast_ms / tested : 0.0, uber_ms);
     eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     return failed || !tested ? 1 : 0;
 }

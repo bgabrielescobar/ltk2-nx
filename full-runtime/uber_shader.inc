@@ -19,9 +19,12 @@
 //              texture swap << 10 | raster swap << 18
 //   w konst:   colour kind | index << 2 | component << 5 | (alpha kind | index << 2 | component << 5) << 8
 inline constexpr unsigned fb_uber_rows = 17;
+// fb_uber_active: -1 = read FB_UBERSHADER on first use, 0 off, 1 on. The program prewarm turns it
+// off when the driver needs too long to compile an ubershader (0.8.30: the 0.8.29 console log shows
+// ~17 s per program from the unrolled 16-stage loop), so later programs plan specialised sources.
 inline bool fb_uber_enabled() {
-    static const bool on = [] { const char* e = std::getenv("FB_UBERSHADER"); return e && !std::strcmp(e, "1"); }();
-    return on;
+    if (fb_uber_active < 0) { const char* e = std::getenv("FB_UBERSHADER"); fb_uber_active = e && !std::strcmp(e, "1") ? 1 : 0; }
+    return fb_uber_active == 1;
 }
 // Programs the ubershader can draw: fast shading without indirect texturing or a Z texture.
 bool fb_uber_supported(const DirectProgram& p) {
@@ -36,6 +39,7 @@ void fb_uber_config(const DirectProgram& p, std::int32_t* out) {
     const std::uint32_t zero_alpha = (p.batched_options & batched_zero_alpha) ? 1 : 0;
     out[0] = std::int32_t(u(t.stage_count) | u(t.alpha_compare[0]) << 5 | u(t.alpha_compare[1]) << 8 | u(t.alpha_logic) << 11 |
                           zero_alpha << 13 | u(p.constant_alpha) << 14 | u(p.fog) << 15);
+    out[1] = 4; // operand count: a uniform bound keeps the operand loop rolled (one copy of the selection code)
     for (unsigned i = 0; i < t.stage_count; ++i) {
         const auto& s = t.stages[i];
         const auto& c = s.color; const auto& a = s.alpha;
@@ -95,14 +99,23 @@ std::string fb_uber_fragment_source(const DirectProgram& p) {
          "    switch (op) {\n    case 0: return false;\n    case 1: return alpha<reference;\n    case 2: return alpha==reference;\n"
          "    case 3: return alpha<=reference;\n    case 4: return alpha>reference;\n    case 5: return alpha!=reference;\n"
          "    case 6: return alpha>=reference;\n    }\n    return true;\n}\n"
-         "void main() {\n    vec4 r[4];\n";
+         // 0.8.30: registers as four variables read through selects and the stage loop bounded by a
+         // uniform: Switch Mesa unrolled the constant 16-stage loop with indexed arrays (~17 s/link).
+         "vec4 gxReg(int i, vec4 r0, vec4 r1, vec4 r2, vec4 r3) { return i==0?r0:i==1?r1:i==2?r2:r3; }\n"
+         "vec3 gxColorIn(int v, bool wrap, vec4 r0, vec4 r1, vec4 r2, vec4 r3, vec4 tex, vec4 ras, vec3 kc) {\n"
+         "    if (v<8) { vec4 reg=gxReg(v>>1,r0,r1,r2,r3); if (wrap) reg=gxLow8(reg); return (v&1)!=0?vec3(reg.a):reg.rgb; }\n"
+         "    if (v==8) return tex.rgb;\n    if (v==9) return vec3(tex.a);\n    if (v==10) return ras.rgb;\n    if (v==11) return vec3(ras.a);\n"
+         "    if (v==12) return vec3(1.0);\n    if (v==13) return vec3(128.0/255.0);\n    if (v==14) return kc;\n    return vec3(0.0);\n}\n"
+         "float gxAlphaIn(int v, bool wrap, vec4 r0, vec4 r1, vec4 r2, vec4 r3, vec4 tex, vec4 ras, float ka) {\n"
+         "    if (v<4) { vec4 reg=gxReg(v,r0,r1,r2,r3); return wrap?gxLow8(reg).a:reg.a; }\n"
+         "    if (v==4) return tex.a;\n    if (v==5) return ras.a;\n    if (v==6) return ka;\n    return 0.0;\n}\n"
+         "void main() {\n";
     for (unsigned i = 0; i < 4; ++i)
-        f << "    r[" << i << "]=" << (batched ? "gx_register" + std::to_string(i) : "uGxTevRegisters[" + std::to_string(i) + "]") << ";\n";
+        f << "    vec4 r" << i << "=" << (batched ? "gx_register" + std::to_string(i) : "uGxTevRegisters[" + std::to_string(i) + "]") << ";\n";
     f << R"(    highp ivec4 g=uGxUber[0];
     int stages=g.x&31, lastColor=0, lastAlpha=0;
     const float half8=128.0/255.0, low=-1024.0/255.0, high=1023.0/255.0;
-    for (int i=0;i<16;++i) {
-        if (i>=stages) break;
+    for (int i=0;i<stages;++i) {
         highp ivec4 s=uGxUber[1+i];
         vec4 tex=(s.z&1)!=0 ? gxSwap(gxSample((s.z>>4)&7,gxCoord((s.z>>1)&7)*uGxCoordinateScale[i]),(s.z>>10)&255)
                             : vec4(((s.z>>7)&1)!=0?1.0:0.0);
@@ -111,55 +124,44 @@ std::string fb_uber_fragment_source(const DirectProgram& p) {
         int ck=s.w&3, ci=(s.w>>2)&7, cc=(s.w>>5)&3, ak=(s.w>>8)&3, ai=(s.w>>10)&7, ac=(s.w>>13)&3;
         vec3 kc=ck==0?vec3(gxFraction(ci)):ck==1?uGxTevKonst[ci].rgb:vec3(uGxTevKonst[ci][cc]);
         float ka=ak==0?gxFraction(ai):uGxTevKonst[ai][ac];
-        vec3 cin[4]; float ain[4];
-        for (int n=0;n<4;++n) {
-            int cv=(s.x>>(4*n))&15, av=(s.y>>(3*n))&7;
-            vec3 c; float a;
-            if (cv<8) { vec4 reg=n<3?gxLow8(r[cv>>1]):r[cv>>1]; c=(cv&1)!=0?vec3(reg.a):reg.rgb; }
-            else if (cv==8) c=tex.rgb; else if (cv==9) c=vec3(tex.a); else if (cv==10) c=ras.rgb; else if (cv==11) c=vec3(ras.a);
-            else if (cv==12) c=vec3(1.0); else if (cv==13) c=vec3(half8); else if (cv==14) c=kc; else c=vec3(0.0);
-            if (av<4) a=n<3?gxLow8(r[av]).a:r[av].a;
-            else if (av==4) a=tex.a; else if (av==5) a=ras.a; else if (av==6) a=ka; else a=0.0;
-            cin[n]=c; ain[n]=a;
+        vec3 ca,cb,cc3,cd; float aa,ab,ac1,ad;
+        for (int n=0;n<g.y;++n) {
+            vec3 c=gxColorIn((s.x>>(4*n))&15,n<3,r0,r1,r2,r3,tex,ras,kc);
+            float a=gxAlphaIn((s.y>>(3*n))&7,n<3,r0,r1,r2,r3,tex,ras,ka);
+            if (n==0) { ca=c; aa=a; } else if (n==1) { cb=c; ab=a; } else if (n==2) { cc3=c; ac1=a; } else { cd=c; ad=a; }
         }
         int cop=(s.x>>16)&15, aop=(s.y>>12)&15;
-        bool cclamp=((s.x>>24)&1)!=0, aclamp=((s.y>>20)&1)!=0;
         vec3 nextColor;
         if (cop>=8) {
             int width=(cop>>1)&3; bool eq=(cop&1)!=0;
-            ivec3 qa=ivec3(cin[0]*255.0+0.5), qb=ivec3(cin[1]*255.0+0.5);
-            if (width==3) nextColor=cin[3]+mix(vec3(0.0),cin[2],vec3(eq?equal(qa,qb):greaterThan(qa,qb)));
-            else { int pa=gxPacked(qa,width), pb=gxPacked(qb,width); nextColor=cin[3]+((eq?pa==pb:pa>pb)?cin[2]:vec3(0.0)); }
+            ivec3 qa=ivec3(ca*255.0+0.5), qb=ivec3(cb*255.0+0.5);
+            if (width==3) nextColor=cd+mix(vec3(0.0),cc3,vec3(eq?equal(qa,qb):greaterThan(qa,qb)));
+            else { int pa=gxPacked(qa,width), pb=gxPacked(qb,width); nextColor=cd+((eq?pa==pb:pa>pb)?cc3:vec3(0.0)); }
         } else {
             int bias=(s.x>>20)&3, scale=(s.x>>22)&3;
-            vec3 sum=(cop==1?cin[3]-mix(cin[0],cin[1],cin[2]):cin[3]+mix(cin[0],cin[1],cin[2]));
-            if (bias==1) sum+=half8; else if (bias==2) sum-=half8;
+            vec3 sum=cop==1?cd-mix(ca,cb,cc3):cd+mix(ca,cb,cc3);
+            sum+=bias==1?half8:bias==2?-half8:0.0;
             nextColor=sum*(scale==1?2.0:scale==2?4.0:scale==3?0.5:1.0);
         }
-        nextColor=cclamp?clamp(nextColor,0.0,1.0):clamp(nextColor,low,high);
+        nextColor=((s.x>>24)&1)!=0?clamp(nextColor,0.0,1.0):clamp(nextColor,low,high);
         float nextAlpha;
         if (aop>=8) {
-            int width=(aop>>1)&3; bool eq=(aop&1)!=0, pass;
-            if (width<3) {
-                int pa=gxPacked(ivec3(cin[0]*255.0+0.5),width), pb=gxPacked(ivec3(cin[1]*255.0+0.5),width);
-                pass=eq?pa==pb:pa>pb;
-            } else {
-                int qa=int(ain[0]*255.0+0.5), qb=int(ain[1]*255.0+0.5);
-                pass=eq?qa==qb:qa>qb;
-            }
-            nextAlpha=ain[3]+(pass?ain[2]:0.0);
+            int width=(aop>>1)&3; bool eq=(aop&1)!=0;
+            int pa=width<3?gxPacked(ivec3(ca*255.0+0.5),width):int(aa*255.0+0.5);
+            int pb=width<3?gxPacked(ivec3(cb*255.0+0.5),width):int(ab*255.0+0.5);
+            nextAlpha=ad+((eq?pa==pb:pa>pb)?ac1:0.0);
         } else {
             int bias=(s.y>>16)&3, scale=(s.y>>18)&3;
-            float sum=(aop==1?ain[3]-mix(ain[0],ain[1],ain[2]):ain[3]+mix(ain[0],ain[1],ain[2]));
-            if (bias==1) sum+=half8; else if (bias==2) sum-=half8;
+            float sum=aop==1?ad-mix(aa,ab,ac1):ad+mix(aa,ab,ac1);
+            sum+=bias==1?half8:bias==2?-half8:0.0;
             nextAlpha=sum*(scale==1?2.0:scale==2?4.0:scale==3?0.5:1.0);
         }
-        nextAlpha=aclamp?clamp(nextAlpha,0.0,1.0):clamp(nextAlpha,low,high);
+        nextAlpha=((s.y>>20)&1)!=0?clamp(nextAlpha,0.0,1.0):clamp(nextAlpha,low,high);
         lastColor=(s.x>>25)&3; lastAlpha=(s.y>>21)&3;
-        r[lastColor].rgb=nextColor;
-        r[lastAlpha].a=nextAlpha;
+        if (lastColor==0) r0.rgb=nextColor; else if (lastColor==1) r1.rgb=nextColor; else if (lastColor==2) r2.rgb=nextColor; else r3.rgb=nextColor;
+        if (lastAlpha==0) r0.a=nextAlpha; else if (lastAlpha==1) r1.a=nextAlpha; else if (lastAlpha==2) r2.a=nextAlpha; else r3.a=nextAlpha;
     }
-    vec4 color=vec4(gxLow8(r[lastColor]).rgb,gxLow8(r[lastAlpha]).a);
+    vec4 color=vec4(gxLow8(gxReg(lastColor,r0,r1,r2,r3)).rgb,gxLow8(gxReg(lastAlpha,r0,r1,r2,r3)).a);
     int c0=(g.x>>5)&7, c1=(g.x>>8)&7, logic=(g.x>>11)&3;
     if (!(c0==7&&c1==7&&logic==0)) {
         int alpha=int(color.a*255.0+0.5);

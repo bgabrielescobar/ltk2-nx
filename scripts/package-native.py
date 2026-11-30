@@ -11,7 +11,7 @@ from common import ROOT, PRIVATE, checked_dol, digest, write_json
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", default="0.8.29")
+    parser.add_argument("--version", default="0.8.30")
     parser.add_argument("--capture-log", type=Path, default=PRIVATE / "captures/profile_3d_081/run.log")
     parser.add_argument("--prewarm-log", type=Path, default=PRIVATE / "validation-0.4.0/session2/capture.log")
     parser.add_argument("--programs-list", type=Path, default=PRIVATE / "shader-lists/programs-base-0.8.29.list")
@@ -160,6 +160,7 @@ def main():
             "0.8.15 replaces SDL's queue with a callback ring buffer (5 ms fade-out when it runs dry, silence until a 60 ms cushion, 5 ms fade-in; backlog over 150 ms drains at up to 6 % instead of being cleared) to remove pops during frame drops",
             "0.8.16 adds a disc file overlay (sdmc:/switch/lostkingdoms2/patch/files/<disc path> replaces that file through a patched in-memory FST; DISC_PATCH log lines) and a Spanish test patch: intro and stage 1 dialogue translated, and ten unused hiragana glyphs of the font page redrawn as a e i o u with acute accents, n with tilde, inverted ? and !, N with tilde and u with dieresis; checked on the host capture",
             "0.8.17 ships the full Spanish overlay: every rune.pdm text block except proper card, combo and attack names (places, items, regions, titles, Memory Card, menus, help, card and enemy descriptions, combos, skills) and the dialogue of every stage file (s01-s27, s40, s50-s69); stage records keep their size, rune.pdm's text section is rebuilt; built by scripts/lk2_spanish.py from private/translation/es/*.tsv",
+            "0.8.30 fixes the 0.8.29 ubershader on the console (log: SHADER_PREWARM built 2 programs in 35 s, ~17 s per link, then the game closed after the Activision movie while linking more): the stage loop is bounded by the stage-count uniform instead of a constant 16 with a break, registers are four variables read through selects instead of an indexed array, and the operand loop is bounded by a uniform (one copy of the selection code), so the driver has nothing to unroll. The prewarm times every ubershader link; one over 1500 ms (FB_UBER_LINK_LIMIT_MS) switches the session to specialised shaders (fb_uber_active) and resets the option to Normal (UBERSHADER_PREWARM built= max_link_ms= state=). test-ubershader: 98 programs, 0 mismatched",
             "0.8.29 adds a fragment ubershader (Extra > Video > Shaders, applied at start, default Normal; ubershader.flag also enables it): uber_shader.inc, inserted into the direct.cpp copy, replaces the fast fragment source of every program without indirect texturing or a Z texture by one source per vertex interface whose TEV setup is uniform data (uGxUber[17]: stage count, alpha test, fog and constant-alpha flags, per-stage packed inputs/ops/swaps/konst); the GL program is shared by all Programs with that vertex program and each Program uploads its setup when it takes the program over. Console lists show vertex programs settle at 48 sources while fragment sources keep growing (47 to 58), so a new TEV setup no longer compiles. test-ubershader draws every listed program (98 distinct) with both shaders from identical random inputs: 0 pixels differ by more than 2/255; a corrupted setup fails 78 of 98. The base shader list adds the 0.8.24 console list (1397 entries). Extra > Video > Resolucion interna is labelled (al reiniciar)",
             "0.8.28 removes the 30/60 FPS limit from Extra > Video (the presenter keeps a fixed 60 cap and ignores a saved fps_limit; the game paces itself at 30); the FPS pill shows the rate alone, green from 27.5, amber from 20",
             "0.8.27 adds internal resolution (Extra > Video > Resolucion interna 1x/2x/3x, applied at start, default 1x): efb_scale.inc allocates the EFB frame/strip targets s times larger and scales viewports and scissors while an EFB framebuffer is the draw target; reads of the EFB (ReadPixels, CopyTexSubImage2D, texture binds) resolve into native-size shadow targets first (linear colour, nearest depth) so copies, peeks and snapshots keep native coordinates, blits out of the EFB scale their source; the display copy samples the scaled colour into an s x XFB texture presented as before (FSR/quality uniforms scaled); patterned clears and range fog use native pixel coordinates; host soak at 2x: clean, frames complete, 1280x960 frame checked",
@@ -227,6 +228,10 @@ def main():
 
     (release / "LEEME.txt").write_text(
         f"Lost Kingdoms II Switch Port {args.version} (GR2E52 USA rev0)\n\n"
+        "NOVEDADES EN 0.8.30:\n"
+        "- Ubershader corregido: en 0.8.29 tardaba muchisimo en iniciar y se cerraba tras el\n"
+        "  video de Activision. Si la consola tarda demasiado en prepararlo, se desactiva solo\n"
+        "  y la opcion vuelve a Normal.\n\n"
         "NOVEDADES EN 0.8.29:\n"
         "- Extra > Video > Shaders: Ubershader evita los tirones al compilar shaders nuevos\n"
         "  mientras juegas (algo mas de carga de GPU). Se aplica al reiniciar el juego.\n"
