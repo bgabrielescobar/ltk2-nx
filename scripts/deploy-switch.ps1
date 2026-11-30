@@ -32,6 +32,7 @@ param(
     [string]$DeviceName = "Nintendo Switch",
     [switch]$SkipVerify,              # skip pulling the NRO back to compare its SHA-256
     [switch]$KeepBackup,              # guarda el NRO reemplazado en private/deploy-backups (por defecto se borra)
+    [switch]$ForcePatch,              # sube todo el parche aunque la consola ya lo tenga
     [int]$TimeoutSeconds = 300
 )
 $ErrorActionPreference = "Stop"
@@ -176,13 +177,40 @@ if (-not $NoUpload) {
         if (-not $FromBuild) {
             $patchRoot = Join-Path $app "patch"
             if (Test-Path $patchRoot) {
-                Get-ChildItem $patchRoot -Recurse -File | ForEach-Object {
+                # Only files that changed: patch/manifest.txt on the console lists "path<TAB>sha256" of
+                # what the last complete upload sent (written last, so an interrupted upload leaves
+                # the old one). Without a manifest, a file of the same size counts as present.
+                # -ForcePatch sends everything (210 MB for the Spanish patch).
+                $patchDir = Get-OrCreateFolder $appDir "patch"
+                $remote = @{}
+                $manifestCopy = Join-Path $stage "patch-manifest"
+                $hasManifest = (-not $ForcePatch) -and (Receive-File $patchDir "manifest.txt" $manifestCopy)
+                if ($hasManifest) {
+                    foreach ($line in Get-Content -Encoding utf8 (Join-Path $manifestCopy "manifest.txt")) {
+                        $cols = $line.Split("`t"); if ($cols.Count -eq 2) { $remote[$cols[0]] = $cols[1] }
+                    }
+                }
+                $manifest = @(); $sent = 0; $kept = 0
+                Get-ChildItem $patchRoot -Recurse -File | Where-Object { $_.Name -ne "manifest.txt" } | ForEach-Object {
                     $relative = $_.FullName.Substring($patchRoot.Length + 1)
-                    $folder = Get-OrCreateFolder $appDir "patch"
+                    $sha = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+                    $manifest += "$relative`t$sha"
+                    $folder = $patchDir
                     $parts = $relative.Split('\')
                     for ($i = 0; $i -lt $parts.Count - 1; $i++) { $folder = Get-OrCreateFolder $folder $parts[$i] }
-                    Send-File $folder $_.FullName (Join-Path $backup ("patch\" + (Split-Path $relative -Parent)))
+                    $same = $false
+                    if ($hasManifest) { $same = $remote[$relative] -eq $sha }
+                    elseif (-not $ForcePatch) {
+                        $existing = Get-Child $folder $_.Name
+                        $same = $existing -and ([int64]$existing.ExtendedProperty("System.Size") -eq $_.Length)
+                    }
+                    if ($same) { $kept++ }
+                    else { Send-File $folder $_.FullName (Join-Path $backup ("patch\" + (Split-Path $relative -Parent))); $sent++ }
                 }
+                $manifestFile = Join-Path $stage "manifest.txt"
+                Set-Content -Encoding utf8 -Path $manifestFile -Value $manifest
+                Send-File $patchDir $manifestFile (Join-Path $backup "patch")
+                Write-Host ("    parche: {0} archivos subidos, {1} sin cambios" -f $sent, $kept)
             }
         }
     } finally {
