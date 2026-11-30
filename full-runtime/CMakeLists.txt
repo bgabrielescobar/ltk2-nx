@@ -17,9 +17,9 @@ set_property(TARGET starlet_gx PROPERTY SOURCES "${gx_sources}")
 target_sources(starlet_gx PRIVATE "${FB_ROOT}/private/shared-gx/texture_copy.cpp" "${FB_ROOT}/private/shared-gx/texture.cpp" "${FB_ROOT}/private/shared-gx/vertex.cpp" "${FB_ROOT}/private/shared-gx/direct.cpp" "${FB_ROOT}/private/shared-gx/draw.cpp")
 
 get_target_property(gles_sources starlet_gx_gles_objects SOURCES)
-list(FILTER gles_sources EXCLUDE REGEX "gles/(renderer|program_cache|direct).cpp$")
+list(FILTER gles_sources EXCLUDE REGEX "gles/(program_builder|renderer|program_cache|direct).cpp$")
 set_property(TARGET starlet_gx_gles_objects PROPERTY SOURCES "${gles_sources}")
-target_sources(starlet_gx_gles_objects PRIVATE "${FB_ROOT}/private/shared-gx/renderer.cpp" "${FB_ROOT}/private/shared-gx/program_cache.cpp" "${FB_ROOT}/private/shared-gx/gles_direct.cpp" program_pool.cpp)
+target_sources(starlet_gx_gles_objects PRIVATE "${FB_ROOT}/private/shared-gx/renderer.cpp" "${FB_ROOT}/private/shared-gx/program_cache.cpp" "${FB_ROOT}/private/shared-gx/gles_direct.cpp" "${FB_ROOT}/private/shared-gx/program_builder.cpp" program_pool.cpp)
 target_include_directories(starlet_gx_gles_objects PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
 get_target_property(runtime_sources gcrt SOURCES)

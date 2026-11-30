@@ -53,7 +53,14 @@ class NativeRenderer : public gcrt::GxRenderer {
         // hashes every use and disables several batching paths. Page generation
         // remains 0; no promise of stable memory contents is invented.
         value.direct.verify_textures = verify_textures;
-        value.direct.background_programs = false;
+        // 0.8.21: FB_ASYNC_SHADERS=1 compiles new programs on builder threads (program_pool.cpp):
+        // their draws are skipped until linked instead of stalling the frame; the GL thread never
+        // links an unready program itself (unready_link_ms 0). The listed programs build there too.
+        const char* async = std::getenv("FB_ASYNC_SHADERS");
+        value.direct.background_programs = compatibility && async && !std::strcmp(async, "1");
+        value.direct.unready_link_ms = 0;
+        value.direct.builder_policy.newest_first = true;
+        if (const char* list = std::getenv("FB_SHADER_LIST")) value.direct.program_lists = {list};
         // 0.8.14: Starlet keeps 256 direct programs and deletes the least recently used one. The
         // console had recorded 875 by then, so long sessions re-linked areas visited earlier.
         // Since 0.8.13 equal sources share one GL program, so the extra entries cost little.

@@ -44,6 +44,12 @@ extern "C" unsigned long long fb_gx_range_bias_count(unsigned* last6);
 extern "C" unsigned long long fb_gx_cylindrical_count();
 extern "C" void fb_gx_shared_program_stats(unsigned long long* out);
 extern "C" void fb_gx_texture_stats(std::uint64_t* out);
+// 0.8.21: shader builder threads run on cores 1-2 (GX and GL threads), below their priority,
+// never on core 0 with the guest; overrides the weak no-op in program_pool.cpp.
+extern "C" void fb_builder_thread_start(unsigned) {
+    svcSetThreadCoreMask(CUR_THREAD_HANDLE, 1, (1u << 1) | (1u << 2));
+    svcSetThreadPriority(CUR_THREAD_HANDLE, 0x3b);
+}
 
 static fb::PcSampler pc_sampler;
 static fb::GameCheats game_cheats;
@@ -538,8 +544,8 @@ static void runtime_main(void*) {
         padInitialize(&pads[3], HidNpadIdType_No4);
         for (int i = 0; i < 4; ++i) padUpdate(&pads[i]);
         fb_si_rumble_callback = apply_rumble;
-        gcrt::log("Lost Kingdoms II native port 0.8.20\n");
-        gcrt::log("BUILD inline_guest_access=1 gx_wake_on_wait=1 pc_sampler=2 shader_list_merge=1 exit_hold_ms=1500 deferred_efb=1 log_buffered=1 cheats=1 range_bias=approximate audio_drc=2pct audio_ring=fade5ms_resume60ms_drain6pct gpu_boost_option=1 skip_rejected=1 cylindrical=approximate shared_programs=1 program_limit=4096 disc_patch=1 language_option=1 texture_stats=1 efb_snapshots=1 prewarm_duplicates=0 efb_margin=64x2 log_flush_thread=1 log_line_flush=0 profiler=opt-in\n");
+        gcrt::log("Lost Kingdoms II native port 0.8.21\n");
+        gcrt::log("BUILD inline_guest_access=1 gx_wake_on_wait=1 pc_sampler=2 shader_list_merge=1 exit_hold_ms=1500 deferred_efb=1 log_buffered=1 cheats=1 range_bias=approximate audio_drc=2pct audio_ring=fade5ms_resume60ms_drain6pct gpu_boost_option=1 skip_rejected=1 cylindrical=approximate shared_programs=1 program_limit=4096 disc_patch=1 language_option=1 texture_stats=1 async_shaders=1 efb_snapshots=1 prewarm_duplicates=0 efb_margin=64x2 log_flush_thread=1 log_line_flush=0 profiler=opt-in\n");
         gcrt::log("LOG_ARCHIVE previous=%s error=%d append=%d\n",archive.path.c_str(),archive.error,archive.error!=0);
     }
     const auto applet_type = appletGetAppletType();
@@ -581,16 +587,27 @@ static void runtime_main(void*) {
     gcrt::log("EFB_ACCESS peeks=%s (exact-efb-peeks.flag keeps every peek a live GPU read)\n",
         exact_efb ? "live" : "deferred-one-frame");
     gcrt::log("PERF clock_us=%llu texture_strict=%d ram_tracking=%d\n", (unsigned long long)fb::performance_us(), strict_textures, ram_tracking);
+    if(std::getenv("FB_SHADER_CACHE")){
+        const auto merge=merge_program_lists("sdmc:/switch/lostkingdoms2/shader-cache/programs-base.list","sdmc:/switch/lostkingdoms2/shader-cache/programs.list");
+        gcrt::log("SHADER_LIST base=%zu user_before=%zu appended=%zu error=%d\n",merge.base,merge.user,merge.appended,merge.error);
+    }
+    // 0.8.21: shaders compile on builder threads (cores 1-2, low priority) while the game runs;
+    // the listed ones build there too, so boot no longer waits for them. sync-shaders.flag restores
+    // the 0.8.20 behaviour (list linked before boot, new programs linked in the frame).
+    const bool async_shaders=binary_formats<=0&&std::getenv("FB_SHADER_CACHE")&&access("sdmc:/switch/lostkingdoms2/sync-shaders.flag",F_OK)!=0;
+    if(async_shaders){
+        setenv("FB_ASYNC_SHADERS","1",1);
+        if(access("sdmc:/switch/lostkingdoms2/no-shader-prewarm.flag",F_OK)!=0)setenv("FB_SHADER_LIST","sdmc:/switch/lostkingdoms2/shader-cache/programs.list",1);
+    }else unsetenv("FB_ASYNC_SHADERS");
     auto* renderer = new SwitchRenderer;
     active_renderer = renderer;
     const unsigned queued_frames=access("sdmc:/switch/lostkingdoms2/two-frames.flag",F_OK)==0?2:fb::extra_options().gpu_frames;
     renderer->gpu.set_frames_in_flight(queued_frames);
     gcrt::log("GPU frames_in_flight=%u\n",queued_frames);
-    if(std::getenv("FB_SHADER_CACHE")){
-        const auto merge=merge_program_lists("sdmc:/switch/lostkingdoms2/shader-cache/programs-base.list","sdmc:/switch/lostkingdoms2/shader-cache/programs.list");
-        gcrt::log("SHADER_LIST base=%zu user_before=%zu appended=%zu error=%d\n",merge.base,merge.user,merge.appended,merge.error);
-    }
-    if(binary_formats<=0&&std::getenv("FB_SHADER_CACHE")&&access("sdmc:/switch/lostkingdoms2/no-shader-prewarm.flag",F_OK)!=0){
+    if(async_shaders){
+        const auto b=renderer->gpu.program_builder();
+        gcrt::log("SHADER_ASYNC running=%d list=%d (sync-shaders.flag disables)\n",b.running,std::getenv("FB_SHADER_LIST")!=nullptr);
+    }else if(binary_formats<=0&&std::getenv("FB_SHADER_CACHE")&&access("sdmc:/switch/lostkingdoms2/no-shader-prewarm.flag",F_OK)!=0){
         const auto warm=fb::prewarm_program_list("sdmc:/switch/lostkingdoms2/shader-cache/programs.list",25000.0,2048);
         gcrt::log("SHADER_PREWARM listed=%zu built=%zu unusable=%zu failed=%zu duplicates=%zu over_budget=%zu ms=%.0f\n",
             warm.listed,warm.built,warm.unusable,warm.failed,warm.duplicates,warm.skipped_budget,warm.ms);
@@ -771,11 +788,21 @@ static void run_guest_boot(SwitchRenderer* renderer, bool strict_textures, bool 
             fb::RendererTiming timing{};
             sg::GlesStats gles{};
             gcrt::GxStats stats{};
+            starlet::gx::GlesProgramBuilderStats builder{};
             gcrt::gx_call([&] {
                 stats = gcrt::gx_stats();
                 timing = renderer->timing();
                 gles = renderer->gpu.stats();
+                builder = renderer->gpu.program_builder();
             });
+            if (builder.running) {
+                static std::size_t last_built = 0, last_requested = 0;
+                if (builder.built != last_built || builder.requested != last_requested || builder.pending)
+                    gcrt::log("SHADER_ASYNC list_built=%zu/%zu requested=%zu pending=%zu failed=%zu pooled=%llu\n",
+                        builder.built, builder.to_build, builder.requested, builder.pending, builder.failed,
+                        (unsigned long long)fb::program_pool_async_built());
+                last_built = builder.built; last_requested = builder.requested;
+            }
             const auto coherence=fb::coherence_stats();
             const uint64_t present_now = presented_frames.load(std::memory_order_relaxed);
             const uint64_t present_us_now = present_call_us.load(std::memory_order_relaxed);

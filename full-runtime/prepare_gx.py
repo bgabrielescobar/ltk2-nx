@@ -13,13 +13,31 @@ def once(text,old,new):
     return text.replace(old,new,1)
 
 
+def adapt_program_builder(text):
+    """0.8.21: GlesProgramBuilder without program binaries (Switch Mesa). With FB_ASYNC_SHADERS=1 its
+    workers hand the linked program object to program_pool.cpp instead of storing a binary, and each
+    worker thread first calls fb_builder_thread_start (the Switch frontend moves it off the guest core).
+    Used for the host copy here and by switch-runtime/prepare.py."""
+    text=once(text,"namespace starlet::gx {",
+        'bool fb_async_programs();\nvoid fb_program_pool_put(const std::string& vertex, const std::string& fragment, unsigned program);\n'
+        'extern "C" void fb_builder_thread_start(unsigned index);\nnamespace starlet::gx {')
+    text=once(text,"    if (!cache_.enabled()) return;","    if (!cache_.enabled() && !fb_async_programs()) return;")
+    text=once(text,"        glDeleteProgram(link_program(vertex, fragment, cache_));",
+        "        const auto program = link_program(vertex, fragment, cache_);\n"
+        "        // Finished before another context of the share group uses it.\n"
+        "        if (fb_async_programs()) { glFinish(); fb_program_pool_put(vertex, fragment, program); }\n"
+        "        else glDeleteProgram(program);")
+    text=once(text,"    auto& c = *contexts_[index];\n","    fb_builder_thread_start(index);\n    auto& c = *contexts_[index];\n")
+    return text
+
+
 def main():
     source=ROOT/"research/gc-recomp/third_party/starlet"
     if subprocess.check_output(["git","-C",str(source),"rev-parse","HEAD"],text=True).strip()!="46e0dcd746d3d52cb914c0359209f33c73559b1c":
         raise ValueError("Unreviewed Starlet revision")
     out=PRIVATE/"shared-gx";out.mkdir(parents=True,exist_ok=True)
     records=[]
-    for name,relative in (("texture_copy.cpp","src/gx/texture_copy.cpp"),("texture.cpp","src/gx/texture.cpp"),("vertex.cpp","src/gx/vertex.cpp"),("renderer.cpp","src/gx/gles/renderer.cpp"),("program_cache.cpp","src/gx/gles/program_cache.cpp"),("direct.cpp","src/gx/direct.cpp"),("draw.cpp","src/gx/draw.cpp"),("gles_direct.cpp","src/gx/gles/direct.cpp")):
+    for name,relative in (("texture_copy.cpp","src/gx/texture_copy.cpp"),("texture.cpp","src/gx/texture.cpp"),("vertex.cpp","src/gx/vertex.cpp"),("renderer.cpp","src/gx/gles/renderer.cpp"),("program_cache.cpp","src/gx/gles/program_cache.cpp"),("direct.cpp","src/gx/direct.cpp"),("draw.cpp","src/gx/draw.cpp"),("gles_direct.cpp","src/gx/gles/direct.cpp"),("program_builder.cpp","src/gx/gles/program_builder.cpp")):
         original=(source/relative).read_bytes()
         text=original.decode("utf-8").replace("\r\n","\n")
         if name=="texture_copy.cpp":
@@ -273,7 +291,11 @@ def main():
         elif name=="program_cache.cpp":
             # Drivers without program binaries: programs linked before boot (program_pool.cpp).
             text=once(text,"namespace starlet::gx {\nnamespace {\nconstexpr char magic",
-                "unsigned fb_program_pool_take(const std::string& vertex, const std::string& fragment);\n\nnamespace starlet::gx {\nnamespace {\nconstexpr char magic")
+                "unsigned fb_program_pool_take(const std::string& vertex, const std::string& fragment);\n"
+                "bool fb_program_pool_has(const std::string& vertex, const std::string& fragment);\n\nnamespace starlet::gx {\nnamespace {\nconstexpr char magic")
+            # 0.8.21: a program the asynchronous builder linked into the pool counts as cached.
+            text=once(text,"    struct stat s{};\n    return enabled_ && !::stat(path(vertex, fragment).c_str(), &s);",
+                "    if (fb_program_pool_has(vertex, fragment)) return true;\n    struct stat s{};\n    return enabled_ && !::stat(path(vertex, fragment).c_str(), &s);")
             text=once(text,"    if (const auto cached = cache.load(vertex_source, fragment_source)) return cached;",
                 "    if (const auto pooled = fb_program_pool_take(vertex_source, fragment_source)) return pooled;\n    if (const auto cached = cache.load(vertex_source, fragment_source)) return cached;")
             text=once(text,"#include <GLES3/gl32.h>",'#include "shader_stage_cache.hpp"\n#include <EGL/egl.h>')
@@ -332,9 +354,19 @@ constexpr char magic''')
                     'extern "C" void fb_gx_range_bias_note(unsigned, unsigned, unsigned, unsigned, unsigned, unsigned);\nextern "C" void fb_gx_cylindrical_note();\nnamespace starlet::gx {')
                 text=once(text,message,
                     "            fb_gx_range_bias_note(unsigned(sampler.wrap_s), unsigned(sampler.wrap_t), scale.s, scale.t, desc.width, desc.height);")
+        elif name=="program_builder.cpp":
+            text=adapt_program_builder(text)
         elif name=="gles_direct.cpp":
             # 0.8.13: programs with identical sources share one GL program (see shared_programs.inc).
             text=once(text,"namespace starlet::gx {",(ROOT/"full-runtime/shared_programs.inc").read_text(encoding="utf-8")+"namespace starlet::gx {")
+            # 0.8.21: asynchronous shaders without program binaries (see program_pool.cpp): the builder
+            # also runs when the pool carries its programs, and a source already linked is ready.
+            text=once(text,"            if (limits.shading == DirectShading::fast && program_cache->enabled() && limits.background_programs)",
+                "            if (limits.shading == DirectShading::fast && (program_cache->enabled() || fb_async_programs()) && limits.background_programs)")
+            text=once(text,"        if (builder && builder->running() && !program_cache->contains(v, f) && !(p.requested && !builder->building(v, f))) {",
+                "        if (builder && builder->running() && !program_cache->contains(v, f) && !fb_shared_programs::known(v, f) &&\n"
+                "            !(p.requested && !builder->building(v, f))) {")
+            text=once(text,"namespace starlet::gx {","bool fb_async_programs();\nnamespace starlet::gx {")
             # 0.8.20: per-format CPU decode time and GL upload time of new textures (TEX_PERF).
             text=once(text,"namespace starlet::gx {",(ROOT/"full-runtime/texture_stats.inc").read_text(encoding="utf-8")+"namespace starlet::gx {")
             text=once(text,"            const auto captured = capture_texture(state, static_cast<std::uint8_t>(map), memory, cmpr, {}, nullptr);\n            if (!captured) throw std::runtime_error(captured.message);\n",

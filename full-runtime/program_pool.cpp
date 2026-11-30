@@ -6,6 +6,8 @@
 #include "starlet/gx/gles/program_list.hpp"
 #include <GLES3/gl32.h>
 #include <chrono>
+#include <cstdlib>
+#include <cstring>
 #include <mutex>
 #include <set>
 #include <unordered_map>
@@ -15,7 +17,7 @@ namespace {
 struct Entry { std::string vertex, fragment; unsigned program; };
 std::mutex pool_mutex;
 std::unordered_multimap<std::uint64_t, Entry> pool;
-std::uint64_t hits = 0;
+std::uint64_t hits = 0, async_built = 0;
 std::uint64_t key(const std::string& v, const std::string& f) {
     std::uint64_t h = 14695981039346656037ull;
     for (const auto* text : {&v, &f}) {
@@ -45,7 +47,33 @@ unsigned fb_program_pool_take(const std::string& vertex, const std::string& frag
     return 0;
 }
 
+// 0.8.21 asynchronous shaders. Starlet's GlesProgramBuilder compiles programs on threads with
+// their own EGL contexts that share objects with the renderer's, but it hands them over through
+// program binaries, which Switch Mesa lacks. With FB_ASYNC_SHADERS=1 its workers put the linked
+// program object itself into this pool (contexts in one share group see the same program names);
+// the GL thread takes it like a prewarmed one. Draws of a program still compiling are skipped
+// for those frames (unready= in PERF) instead of stalling the frame for the compile.
+bool fb_async_programs() {
+    static const bool on = [] { const char* e = std::getenv("FB_ASYNC_SHADERS"); return e && !std::strcmp(e, "1"); }();
+    return on;
+}
+bool fb_program_pool_has(const std::string& vertex, const std::string& fragment) {
+    std::lock_guard<std::mutex> lock(pool_mutex);
+    return !pool.empty() && contains(key(vertex, fragment), vertex, fragment);
+}
+// Builder thread, its context current: the program is linked and glFinish'ed.
+void fb_program_pool_put(const std::string& vertex, const std::string& fragment, unsigned program) {
+    std::lock_guard<std::mutex> lock(pool_mutex);
+    const auto k = key(vertex, fragment);
+    if (contains(k, vertex, fragment)) { glDeleteProgram(program); return; }
+    pool.emplace(k, Entry{vertex, fragment, program});
+    ++async_built;
+}
+// Each builder thread calls this first; the Switch frontend moves it off the guest core.
+extern "C" __attribute__((weak)) void fb_builder_thread_start(unsigned) {}
+
 namespace fb {
+std::uint64_t program_pool_async_built() { std::lock_guard<std::mutex> lock(pool_mutex); return async_built; }
 std::size_t program_pool_size() { std::lock_guard<std::mutex> lock(pool_mutex); return pool.size(); }
 std::uint64_t program_pool_hits() { std::lock_guard<std::mutex> lock(pool_mutex); return hits; }
 

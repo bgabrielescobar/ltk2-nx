@@ -9,6 +9,8 @@ out = PRIVATE / "switch-runtime"
 prepare(out, switch=True)
 source = ROOT / "research/gc-recomp/third_party/starlet/src/gx/gles/program_builder.cpp"
 text = source.read_text(encoding="utf-8")
+from prepare_gx import adapt_program_builder
+text = adapt_program_builder(text)  # 0.8.21 asynchronous shaders without binaries
 text = once(text, "#include <dlfcn.h>", "#include <EGL/egl.h>")
 start = text.index("        void* library = nullptr;")
 end = text.index("        if (!load(current_display", start)

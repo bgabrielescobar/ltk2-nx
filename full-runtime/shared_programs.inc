@@ -38,6 +38,14 @@ inline GLuint acquire(const std::string& v, const std::string& f) {
     }
     return 0;
 }
+// GL thread: whether a linked GL program with these sources exists (0.8.21: such a program is
+// ready, so its draws need no background build).
+inline bool known(const std::string& v, const std::string& f) {
+    auto& r = registry();
+    auto [a, b] = r.by_source.equal_range(source_hash(v, f));
+    for (; a != b; ++a) if (a->second->vertex == v && a->second->fragment == f) return true;
+    return false;
+}
 // GL thread: a program just linked for these sources.
 inline void publish(const std::string& v, const std::string& f, GLuint name) {
     auto& r = registry();

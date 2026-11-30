@@ -18,6 +18,8 @@ struct ProgramPrewarm {
 ProgramPrewarm prewarm_program_list(const std::string& path, double budget_ms, std::size_t max_programs);
 std::size_t program_pool_size();
 std::uint64_t program_pool_hits();
+// Programs the asynchronous builder linked into the pool (FB_ASYNC_SHADERS=1).
+std::uint64_t program_pool_async_built();
 // Keep both calls on the same thread with its EGL context current.
 void start_shader_stage_cache();
 void stop_shader_stage_cache();
@@ -26,3 +28,7 @@ void stop_shader_stage_cache();
 // Called by the adapted starlet::gx::link_program: the pooled program (ownership
 // moves to the caller) or 0.
 unsigned fb_program_pool_take(const std::string& vertex, const std::string& fragment);
+bool fb_async_programs();
+bool fb_program_pool_has(const std::string& vertex, const std::string& fragment);
+void fb_program_pool_put(const std::string& vertex, const std::string& fragment, unsigned program);
+extern "C" void fb_builder_thread_start(unsigned index);
