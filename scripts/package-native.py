@@ -11,10 +11,10 @@ from common import ROOT, PRIVATE, checked_dol, digest, write_json
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", default="0.8.24")
+    parser.add_argument("--version", default="0.8.25")
     parser.add_argument("--capture-log", type=Path, default=PRIVATE / "captures/profile_3d_081/run.log")
     parser.add_argument("--prewarm-log", type=Path, default=PRIVATE / "validation-0.4.0/session2/capture.log")
-    parser.add_argument("--programs-list", type=Path, default=PRIVATE / "shader-lists/programs-base-0.8.24.list")
+    parser.add_argument("--programs-list", type=Path, default=PRIVATE / "shader-lists/programs-base-0.8.25.list")
     parser.add_argument("--estimated-progress", type=int, default=96)
     args = parser.parse_args()
     if not re.fullmatch(r"\d+\.\d+\.\d+", args.version):
@@ -159,6 +159,7 @@ def main():
             "0.8.15 replaces SDL's queue with a callback ring buffer (5 ms fade-out when it runs dry, silence until a 60 ms cushion, 5 ms fade-in; backlog over 150 ms drains at up to 6 % instead of being cleared) to remove pops during frame drops",
             "0.8.16 adds a disc file overlay (sdmc:/switch/lostkingdoms2/patch/files/<disc path> replaces that file through a patched in-memory FST; DISC_PATCH log lines) and a Spanish test patch: intro and stage 1 dialogue translated, and ten unused hiragana glyphs of the font page redrawn as a e i o u with acute accents, n with tilde, inverted ? and !, N with tilde and u with dieresis; checked on the host capture",
             "0.8.17 ships the full Spanish overlay: every rune.pdm text block except proper card, combo and attack names (places, items, regions, titles, Memory Card, menus, help, card and enemy descriptions, combos, skills) and the dialogue of every stage file (s01-s27, s40, s50-s69); stage records keep their size, rune.pdm's text section is rebuilt; built by scripts/lk2_spanish.py from private/translation/es/*.tsv",
+            "0.8.25 decodes THP movie frames natively: THPVideoDecode at 0x80146328 (SDK marker parser, found by its FFD8/FFDB/FFC0/FFC4/FFDA compares) is wrapped by prepare_thp.py; thp_decoder.hpp is a baseline JPEG decoder with THP's unstuffed scan data, 4:2:0, AAN float IDCT with half-away rounding and GX I8 tiled output; host compare on act_logo.thp: simple frames differ in 96 of 460800 bytes by 1, detailed frames PSNR 52-58 dB (max 29 at a few samples), 2.9 ms per frame vs 22.6 ms for the recompiled SDK decoder; thp-guest.flag keeps the SDK code; also RAM in the overlay now counts heap in use (mallinfo) instead of the reserved heap",
             "0.8.24 adds Extra > Video > Uso CPU/GPU/RAM and SYS_LOAD lines (switch-runtime/system_load.hpp): CPU per application core from idle ticks read by one sampler thread pinned to each core (1 s, priority 0x20), GPU load from NVGPU_GPU_IOCTL_PMU_GET_GPU_LOAD on /dev/nvhost-ctrl-gpu, process RAM from svcGetInfo; 0.8.23 log: remaining dips are guest-core saturation (intro movie 15 FPS with busy 1550 ms per 2 s, scene loads), not shaders or GPU",
             "0.8.23 links shaders synchronously again by default: the 0.8.22 console log shows the builder's EGL context does not share program objects with the renderer's on Switch Mesa (SHADER_ASYNC_INVALID: builder program with 3 uniform blocks, same name on the GL thread = another program with 0), so pooled names were other programs (intro movie crash, title hang); the builder path stays behind async-shaders.flag for drivers that share",
             "0.8.22 fixes the 0.8.21 black screen (console log: two builder programs reached the GL thread without the GXTransform uniform block, the renderer rejected them and skipped their draws for the rest of the session): fb_program_pool_take checks a builder program in the taking context (glIsProgram, link status, uniform blocks, GXTransform) and drops an unusable one, so the GL thread links its own copy; SHADER_ASYNC_INVALID lines record both contexts' view and SHADER_ASYNC counts invalid=",
@@ -221,6 +222,10 @@ def main():
 
     (release / "LEEME.txt").write_text(
         f"Lost Kingdoms II Switch Port {args.version} (GR2E52 USA rev0)\n\n"
+        "NOVEDADES EN 0.8.25:\n"
+        "- Videos (logo, intro) decodificados con codigo nativo: deberian ir a 30 FPS.\n"
+        "  Si algun video se ve raro, crea switch/lostkingdoms2/thp-guest.flag.\n"
+        "- La RAM del medidor ahora muestra la memoria realmente usada.\n\n"
         "NOVEDADES EN 0.8.24:\n"
         "- Extra > Video > Uso CPU/GPU/RAM: muestra bajo los FPS el uso de cada nucleo,\n"
         "  de la GPU y la memoria.\n\n"

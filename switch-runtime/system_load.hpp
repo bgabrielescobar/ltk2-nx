@@ -8,6 +8,7 @@
 #pragma once
 #include <switch.h>
 #include <atomic>
+#include <malloc.h>
 #include <cstdint>
 
 namespace fb {
@@ -45,9 +46,13 @@ public:
         if (R_FAILED(nvIoctl(u32(gpu_fd_), 0x80044715 /* NVGPU_GPU_IOCTL_PMU_GET_GPU_LOAD */, &load))) return -1;
         return int(load / 10);
     }
+    // used: bytes allocated from the heap (malloc, including Mesa/nvmap buffers and the game's
+    // emulated RAM); total: memory the process may use. 0.8.24 read UsedMemorySize, which on a
+    // homebrew application is the whole heap libnx reserves at start (3185 of 3189 MiB).
     static void memory(std::uint64_t& used, std::uint64_t& total) {
         used = total = 0;
-        svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
+        const struct mallinfo info = mallinfo();
+        used = std::uint64_t(info.uordblks);
         svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
     }
 private:

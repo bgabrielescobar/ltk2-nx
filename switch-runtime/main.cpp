@@ -45,6 +45,7 @@ extern "C" unsigned long long fb_gx_range_bias_count(unsigned* last6);
 extern "C" unsigned long long fb_gx_cylindrical_count();
 extern "C" void fb_gx_shared_program_stats(unsigned long long* out);
 extern "C" void fb_gx_texture_stats(std::uint64_t* out);
+extern "C" void fb_thp_stats(unsigned long long* out);
 // 0.8.21: shader builder threads run on cores 1-2 (GX and GL threads), below their priority,
 // never on core 0 with the guest; overrides the weak no-op in program_pool.cpp.
 extern "C" void fb_builder_thread_start(unsigned) {
@@ -550,8 +551,8 @@ static void runtime_main(void*) {
         padInitialize(&pads[3], HidNpadIdType_No4);
         for (int i = 0; i < 4; ++i) padUpdate(&pads[i]);
         fb_si_rumble_callback = apply_rumble;
-        gcrt::log("Lost Kingdoms II native port 0.8.24\n");
-        gcrt::log("BUILD inline_guest_access=1 gx_wake_on_wait=1 pc_sampler=2 shader_list_merge=1 exit_hold_ms=1500 deferred_efb=1 log_buffered=1 cheats=1 range_bias=approximate audio_drc=2pct audio_ring=fade5ms_resume60ms_drain6pct gpu_boost_option=1 skip_rejected=1 cylindrical=approximate shared_programs=1 program_limit=4096 disc_patch=1 language_option=1 texture_stats=1 async_shaders=opt-in system_load=1 efb_snapshots=1 prewarm_duplicates=0 efb_margin=64x2 log_flush_thread=1 log_line_flush=0 profiler=opt-in\n");
+        gcrt::log("Lost Kingdoms II native port 0.8.25\n");
+        gcrt::log("BUILD inline_guest_access=1 gx_wake_on_wait=1 pc_sampler=2 shader_list_merge=1 exit_hold_ms=1500 deferred_efb=1 log_buffered=1 cheats=1 range_bias=approximate audio_drc=2pct audio_ring=fade5ms_resume60ms_drain6pct gpu_boost_option=1 skip_rejected=1 cylindrical=approximate shared_programs=1 program_limit=4096 disc_patch=1 language_option=1 texture_stats=1 async_shaders=opt-in system_load=1 thp_native=1 efb_snapshots=1 prewarm_duplicates=0 efb_margin=64x2 log_flush_thread=1 log_line_flush=0 profiler=opt-in\n");
         gcrt::log("LOG_ARCHIVE previous=%s error=%d append=%d\n",archive.path.c_str(),archive.error,archive.error!=0);
     }
     const auto applet_type = appletGetAppletType();
@@ -569,6 +570,9 @@ static void runtime_main(void*) {
     // Language is fixed for the session: the disc overlay patches the FST before the game boots.
     if (fb::extra_options().spanish) unsetenv("GCRT_DISC_PATCH_OFF"); else setenv("GCRT_DISC_PATCH_OFF", "1", 1);
     gcrt::log("LANGUAGE %s (Extra > Idioma; applies on restart)\n", fb::extra_options().spanish ? "spanish-overlay" : "english-original");
+    // 0.8.25: THP movie frames decode natively (thp_native.cpp); thp-guest.flag keeps the SDK code.
+    setenv("FB_THP", access("sdmc:/switch/lostkingdoms2/thp-guest.flag", F_OK) == 0 ? "guest" : "native", 1);
+    gcrt::log("THP_DECODER %s (thp-guest.flag selects the SDK code)\n", std::getenv("FB_THP"));
     mkdir("sdmc:/switch/lostkingdoms2/imports",0777);
     if (!graphics_init()) finish(1, "Cannot initialize GLES 3.1. See runtime.log.","graphics-init");
     extra_overlay=new fb::ExtraOverlay;
@@ -935,6 +939,15 @@ static void run_guest_boot(SwitchRenderer* renderer, bool strict_textures, bool 
                     gcrt::log("GX_SKIPPED draws=%llu copies=%llu cylindrical_approximated=%llu reasons_total=%u\n",
                         sd - last_draws, sc - last_copies, cy - last_cyl, fb::skipped_work().reasons.load());
                 last_draws = sd; last_copies = sc; last_cyl = cy;
+                {
+                    // THP movies: frames decoded natively / by the SDK code after a native failure.
+                    static unsigned long long last_thp = 0;
+                    unsigned long long thp[6] = {};
+                    fb_thp_stats(thp);
+                    if (thp[0] != last_thp)
+                        gcrt::log("THP frames=%llu native=%llu fell_back=%llu\n", thp[0] - last_thp, thp[1], thp[2]);
+                    last_thp = thp[0];
+                }
                 static unsigned long long last_sp[4] = {};
                 unsigned long long sp[4] = {};
                 fb_gx_shared_program_stats(sp);

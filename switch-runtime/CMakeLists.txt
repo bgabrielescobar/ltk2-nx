@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(lostkingdoms2_switch VERSION 0.8.24 LANGUAGES C CXX ASM)
+project(lostkingdoms2_switch VERSION 0.8.25 LANGUAGES C CXX ASM)
 set(CMAKE_DL_LIBS "") # EGL entry points are statically linked on Switch.
 set(CMAKE_CXX_STANDARD 20)
 get_filename_component(FB_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
@@ -31,7 +31,7 @@ target_sources(gcrt PRIVATE "${FB_PRIVATE}/os_portable.cpp" "${FB_PRIVATE}/cpu_p
     "${FB_ROOT}/full-runtime/ax/DolphinAX.cpp" "${FB_ROOT}/full-runtime/ax/DSPAccelerator.cpp" "${FB_PRIVATE}/exi_switch.cpp" "${FB_PRIVATE}/io_switch.cpp")
 target_include_directories(gcrt PRIVATE "${FB_ROOT}/full-runtime/ax" "${CMAKE_CURRENT_SOURCE_DIR}/fs")
 target_sources(gcrt PRIVATE "${FB_PRIVATE}/dsp_portable.cpp" "${FB_PRIVATE}/gx_portable.cpp" "${FB_PRIVATE}/gx_starlet_portable.cpp" "${FB_PRIVATE}/di_portable.cpp" "${FB_PRIVATE}/si_portable.cpp" "${FB_ROOT}/full-runtime/memory_coherence.cpp")
-target_sources(gcrt PRIVATE "${FB_ROOT}/full-runtime/extra_options.cpp" "${FB_ROOT}/full-runtime/frontend_clock.cpp" "${FB_ROOT}/full-runtime/diagnostics.cpp")
+target_sources(gcrt PRIVATE "${FB_ROOT}/full-runtime/extra_options.cpp" "${FB_ROOT}/full-runtime/frontend_clock.cpp" "${FB_ROOT}/full-runtime/diagnostics.cpp" "${FB_ROOT}/full-runtime/thp_native.cpp")
 target_sources(gcrt PRIVATE "${FB_ROOT}/full-runtime/save_import.cpp")
 target_sources(gcrt PRIVATE "${FB_ROOT}/full-runtime/rel_runtime.cpp")
 target_include_directories(gcrt PRIVATE "${FB_ROOT}/full-runtime")
@@ -77,5 +77,5 @@ add_executable(lostkingdoms2-switch main.cpp ui/extra_overlay.cpp "${FB_ROOT}/fu
 target_compile_options(lostkingdoms2-switch PRIVATE -O3 -mcpu=cortex-a57+crc+crypto -mtune=cortex-a57)
 target_link_libraries(lostkingdoms2-switch PRIVATE lk2_game starlet_gx_gles PkgConfig::FB_SDL PkgConfig::FB_EGL PkgConfig::FB_GLES)
 target_link_options(lostkingdoms2-switch PRIVATE -flto=4 "-Wl,-Map,${FB_PRIVATE}/lostkingdoms2-switch.map")
-nx_generate_nacp("${FB_PRIVATE}/lostkingdoms2-switch.nacp" NAME "Lost Kingdoms II" AUTHOR "Lost Kingdoms II Port" VERSION "0.8.24")
+nx_generate_nacp("${FB_PRIVATE}/lostkingdoms2-switch.nacp" NAME "Lost Kingdoms II" AUTHOR "Lost Kingdoms II Port" VERSION "0.8.25")
 nx_create_nro(lostkingdoms2-switch OUTPUT "${FB_PRIVATE}/lostkingdoms2-switch.nro" NACP "${FB_PRIVATE}/lostkingdoms2-switch.nacp" ICON "${CMAKE_CURRENT_SOURCE_DIR}/icon.jpg")
