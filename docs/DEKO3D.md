@@ -22,7 +22,17 @@ los binarios en la SD y puede precompilarlos todos en el PC.
   - Conclusión: todos los shaders conocidos pueden ir precompilados en el paquete. En la consola
     solo habría que cargarlos, sin compilar nada.
 
-## Fase 2: NRO de prueba (`tools/deko3d-poc/`) — COMPILADO, falta ejecutarlo en la consola
+## Fase 2: NRO de prueba (`tools/deko3d-poc/`) — HECHA (consola, 2026-11-30)
+
+Resultado (`private/deko3d-poc/console/lk2-deko3d-poc.log`):
+- `SHADERS loaded=106 vertex=48 fragment=58 failed=0 code_bytes=252416 load_ms=71.67`
+  → **72 ms** para todos los shaders del juego. Con Mesa, el precompilado de los mismos programas
+  tarda 5,4 s (0.8.26), y con el ubershader 25 s.
+- `FRAME gpu_and_submit_ms=1.64`: los 58 shaders de fragmento dibujados en 1,6 ms.
+- 1 358 cuadros y salida limpia: ningún error de la GPU con los binarios de uam ni con el
+  reparto de varyings y bloques.
+
+Detalle del programa de prueba:
 
 - Carga los 106 .dksh desde romfs y mide el tiempo.
 - Dibuja cada shader de fragmento en una celda (10×6) con un vertex shader de prueba, una textura
