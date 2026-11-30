@@ -3,6 +3,7 @@
 #include <GLES3/gl31.h>
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <cstdio>
 #include <stdexcept>
 #include <vector>
@@ -59,7 +60,7 @@ struct ExtraOverlay::Impl{
 };
 ExtraOverlay::ExtraOverlay():impl_(std::make_unique<Impl>()){}
 ExtraOverlay::~ExtraOverlay()=default;
-void ExtraOverlay::render(const ExtraMenu& menu,float fps,int width,int height,bool save_error){
+void ExtraOverlay::render(const ExtraMenu& menu,float fps,int width,int height,bool save_error,const char* stats){
     if(!menu.open()&&!extra_options().show_fps)return;
     auto& g=*impl_;g.vertices.clear();
     float scale=std::min(width/1280.f,height/720.f),canvas_w=width/scale,canvas_h=height/scale;
@@ -88,6 +89,10 @@ void ExtraOverlay::render(const ExtraMenu& menu,float fps,int width,int height,b
     if(extra_options().show_fps||menu.open()){
         char value[64];std::snprintf(value,sizeof value,"FPS %4.1f / %u",fps,extra_options().fps_limit);
         g.box(left+36,top+28,322,42,{.025f,.035f,.055f,.92f});g.text(left+48,top+38,value,2.5f,cyan);
+        if(stats&&*stats&&extra_options().show_stats){
+            const float w=24+std::strlen(stats)*16.f;
+            g.box(left+36,top+74,w,34,{.025f,.035f,.055f,.92f});g.text(left+48,top+83,stats,2.f,white);
+        }
     }
     GLint program,vao,buffer,active,texture,sampler,viewport[4],src_rgb,dst_rgb,src_a,dst_a,eq_rgb,eq_a,framebuffer;
     glGetIntegerv(GL_CURRENT_PROGRAM,&program);glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&vao);glGetIntegerv(GL_ARRAY_BUFFER_BINDING,&buffer);

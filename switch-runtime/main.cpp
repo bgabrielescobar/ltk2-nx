@@ -15,6 +15,7 @@
 #include "ui/extra_overlay.hpp"
 #include "drawable_extent.hpp"
 #include "cpu_clock.hpp"
+#include "system_load.hpp"
 #include "pc_sampler.hpp"
 #include "../full-runtime/game_cheats.hpp"
 #include "../full-runtime/audio_ring.hpp"
@@ -132,6 +133,10 @@ static std::atomic<uint64_t> present_call_us{0}, swap_call_us{0}, limiter_sleep_
 static std::atomic<uint64_t> presented_frames{0};
 static std::atomic<int> pending_presents{0};
 static fb::CpuClock cpu_clock;
+// 0.8.24: CPU per core, GPU and RAM for the overlay (Extra > Video) and SYS_LOAD log lines.
+static fb::SystemLoad system_load;
+static char load_text[2][96];
+static std::atomic<int> load_text_index{-1};
 // Optional GPU request (Extra > Video > Reloj GPU): 768 MHz is the system's docked rate, so it
 // only changes portable play, and only when the system lists it. Restored and verified on exit.
 static fb::CpuClock gpu_clock(PcvModuleId_GPU, PcvModule_GPU);
@@ -329,6 +334,7 @@ static void perform_shutdown() {
         if (r.attempted) gcrt::log("GPU_CLOCK restore expected=%uMHz observed=%uMHz verified=%d\n",
             unsigned(r.expected / 1000000), unsigned(r.observed / 1000000), r.verified);
     }
+    system_load.stop();
     const auto restored_clock=cpu_clock.close();
     if(restored_clock.attempted)gcrt::log("CPU_CLOCK restore expected=%uMHz observed=%uMHz verified=%d\n",
         unsigned(restored_clock.expected/1000000),unsigned(restored_clock.observed/1000000),restored_clock.verified);
@@ -544,8 +550,8 @@ static void runtime_main(void*) {
         padInitialize(&pads[3], HidNpadIdType_No4);
         for (int i = 0; i < 4; ++i) padUpdate(&pads[i]);
         fb_si_rumble_callback = apply_rumble;
-        gcrt::log("Lost Kingdoms II native port 0.8.23\n");
-        gcrt::log("BUILD inline_guest_access=1 gx_wake_on_wait=1 pc_sampler=2 shader_list_merge=1 exit_hold_ms=1500 deferred_efb=1 log_buffered=1 cheats=1 range_bias=approximate audio_drc=2pct audio_ring=fade5ms_resume60ms_drain6pct gpu_boost_option=1 skip_rejected=1 cylindrical=approximate shared_programs=1 program_limit=4096 disc_patch=1 language_option=1 texture_stats=1 async_shaders=opt-in efb_snapshots=1 prewarm_duplicates=0 efb_margin=64x2 log_flush_thread=1 log_line_flush=0 profiler=opt-in\n");
+        gcrt::log("Lost Kingdoms II native port 0.8.24\n");
+        gcrt::log("BUILD inline_guest_access=1 gx_wake_on_wait=1 pc_sampler=2 shader_list_merge=1 exit_hold_ms=1500 deferred_efb=1 log_buffered=1 cheats=1 range_bias=approximate audio_drc=2pct audio_ring=fade5ms_resume60ms_drain6pct gpu_boost_option=1 skip_rejected=1 cylindrical=approximate shared_programs=1 program_limit=4096 disc_patch=1 language_option=1 texture_stats=1 async_shaders=opt-in system_load=1 efb_snapshots=1 prewarm_duplicates=0 efb_margin=64x2 log_flush_thread=1 log_line_flush=0 profiler=opt-in\n");
         gcrt::log("LOG_ARCHIVE previous=%s error=%d append=%d\n",archive.path.c_str(),archive.error,archive.error!=0);
     }
     const auto applet_type = appletGetAppletType();
@@ -620,6 +626,7 @@ static void runtime_main(void*) {
             fb::CpuClock::name(state),unsigned(cpu_clock.original()/1000000),unsigned(cpu_clock.current()/1000000));
     }else gcrt::log("CPU_CLOCK request=none (normal-clock.flag)\n");
     apply_gpu_boost();
+    system_load.start();
     if (!fb::extra_options().gpu_boost) gcrt::log("GPU_CLOCK request=none (Extra > Video > Reloj GPU)\n");
     renderer->gpu.set_swap([] {
         static uint64_t next_swap_ns=0;
@@ -634,7 +641,9 @@ static void runtime_main(void*) {
                 if(!menu_is_open)limiter_sleep_us.fetch_add((next_swap_ns-now)/1000, std::memory_order_relaxed);
             }
             next_swap_ns=real_ns()+interval;
-            extra_overlay->render(extra_menu,visible_fps.load(std::memory_order_relaxed),output_width,output_height,config_save_error);
+            const int load_index=load_text_index.load(std::memory_order_acquire);
+            extra_overlay->render(extra_menu,visible_fps.load(std::memory_order_relaxed),output_width,output_height,config_save_error,
+                load_index>=0?load_text[load_index]:nullptr);
         }
         const auto swap_begin=fb::performance_us();
         if (!eglSwapBuffers(display, surface)) throw std::runtime_error("eglSwapBuffers failed");
@@ -824,6 +833,19 @@ static void run_guest_boot(SwitchRenderer* renderer, bool strict_textures, bool 
                 double(gles.direct.program_link_us-last_gles.direct.program_link_us)/1000,
                 (unsigned long long)(gles.direct.dropped_draws-last_gles.direct.dropped_draws),
                 (unsigned long long)(gles.direct.unready_draws-last_gles.direct.unready_draws));
+            {
+                std::uint64_t used = 0, total = 0;
+                fb::SystemLoad::memory(used, total);
+                const int c0 = system_load.cpu(0), c1 = system_load.cpu(1), c2 = system_load.cpu(2), gpu = system_load.gpu();
+                gcrt::log("SYS_LOAD cpu0=%d cpu1=%d cpu2=%d gpu=%d ram_MiB=%llu ram_total_MiB=%llu\n", c0, c1, c2, gpu,
+                    (unsigned long long)(used >> 20), (unsigned long long)(total >> 20));
+                const int next = load_text_index.load(std::memory_order_relaxed) == 0 ? 1 : 0;
+                auto pct = [](int v, char* out) { if (v < 0) std::snprintf(out, 8, "--"); else std::snprintf(out, 8, "%d", v); };
+                char a[8], b[8], c[8], g[8]; pct(c0, a); pct(c1, b); pct(c2, c); pct(gpu, g);
+                std::snprintf(load_text[next], sizeof load_text[next], "CPU %s/%s/%s%%  GPU %s%%  RAM %.1f/%.1fG",
+                    a, b, c, g, double(used) / 1073741824.0, double(total) / 1073741824.0);
+                load_text_index.store(next, std::memory_order_release);
+            }
             gcrt::log("GPU_WORK vertex_fog=%llu segments=%llu uniform_KiB=%.1f texture_uploads=%llu crops=%llu conversions=%llu late_depth=%llu\n",
                 (unsigned long long)(gles.direct.vertex_fog_draws-last_gles.direct.vertex_fog_draws),
                 (unsigned long long)(gles.direct.segments-last_gles.direct.segments),

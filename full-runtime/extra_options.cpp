@@ -35,6 +35,7 @@ bool load_extra_options(const char* path){
         else if(!std::strcmp(key,"rumble")&&value<=1)next.rumble=value;
         else if(!std::strcmp(key,"gpu_boost")&&value<=1)next.gpu_boost=value;
         else if(!std::strcmp(key,"spanish")&&value<=1)next.spanish=value;
+        else if(!std::strcmp(key,"show_stats")&&value<=1)next.show_stats=value;
         else if(!std::strcmp(key,"hp_mult")&&(value==0||value==1||value==2||value==3||value==5))next.hp_mult=value;
         else if(!std::strcmp(key,"exp_mult")&&(value==1||value==2||value==3||value==5))next.exp_mult=value;
         else if(!std::strcmp(key,"gold_mult")&&(value==1||value==2||value==3||value==5))next.gold_mult=value;
@@ -46,9 +47,9 @@ bool save_extra_options(const char* path){
     const std::string temporary=std::string(path)+".tmp";
     FILE* f=std::fopen(temporary.c_str(),"w");if(!f)return false;
     const auto& o=options;
-    bool good=std::fprintf(f,"show_fps=%u\nfast_start=%u\nfps_limit=%u\nquality=%u\noutput_height=%u\ngpu_frames=%u\nwidescreen=%u\nrumble=%u\nhp_mult=%u\nexp_mult=%u\ngold_mult=%u\ngpu_boost=%u\nspanish=%u\n",
+    bool good=std::fprintf(f,"show_fps=%u\nfast_start=%u\nfps_limit=%u\nquality=%u\noutput_height=%u\ngpu_frames=%u\nwidescreen=%u\nrumble=%u\nhp_mult=%u\nexp_mult=%u\ngold_mult=%u\ngpu_boost=%u\nspanish=%u\nshow_stats=%u\n",
         unsigned(o.show_fps),unsigned(o.fast_start),o.fps_limit,o.quality,o.output_height,o.gpu_frames,unsigned(o.widescreen),unsigned(o.rumble),
-        o.hp_mult,o.exp_mult,o.gold_mult,unsigned(o.gpu_boost),unsigned(o.spanish))>0;
+        o.hp_mult,o.exp_mult,o.gold_mult,unsigned(o.gpu_boost),unsigned(o.spanish),unsigned(o.show_stats))>0;
     if(std::fflush(f)!=0||fsync(fileno(f))!=0)good=false;
     if(std::fclose(f)!=0)good=false;
     if(good){
@@ -106,6 +107,7 @@ bool ExtraMenu::input(unsigned p){
         if(row==5){o.widescreen=!o.widescreen;fb_present_widescreen=int(o.widescreen);}
         if(row==6)o.rumble=!o.rumble;
         if(row==7)o.gpu_boost=!o.gpu_boost;
+        if(row==8)o.show_stats=!o.show_stats;
     }
     return true;
 }
@@ -113,7 +115,7 @@ std::string ExtraMenu::title()const{return screen()==ExtraScreen::video?"VIDEO":
 std::string ExtraMenu::label(unsigned row)const{
     static const char* main[]={"Video y FPS","Partidas","Trucos","Idioma (al reiniciar)","Volver al juego"};
     if(screen()==ExtraScreen::cheats){static const char* labels[]={"Vida (menos dano)","Experiencia","Oro","Volver"};return labels[row];}
-    static const char* video[]={"Mostrar FPS","Limite de FPS","Calidad de imagen","Resolucion de salida","Cola GPU (frames)","Relacion de aspecto","Vibracion (HD Rumble)","Reloj GPU (bateria)"};
+    static const char* video[]={"Mostrar FPS","Limite de FPS","Calidad de imagen","Resolucion de salida","Cola GPU (frames)","Relacion de aspecto","Vibracion (HD Rumble)","Reloj GPU (bateria)","Uso CPU/GPU/RAM"};
     if(screen()==ExtraScreen::saves){static const char* labels[]={"Arranque rapido","Importar .gci","Volver"};return labels[row];}
     if(screen()==ExtraScreen::imports)return row<imports_.size()?imports_[row].substr(0,35):"Volver";
     if(screen()==ExtraScreen::confirm_import)return row==0?"Cancelar":"Importar y salir";
@@ -138,7 +140,8 @@ std::string ExtraMenu::value(unsigned row)const{
         if(row==4)return std::to_string(o.gpu_frames);
         if(row==5)return o.widescreen?"16:9":"4:3";
         if(row==6)return o.rumble?"SI":"NO";
-        return o.gpu_boost?"768 MHz":"Normal";
+        if(row==7)return o.gpu_boost?"768 MHz":"Normal";
+        return o.show_stats?"SI":"NO";
     }
     return "";
 }

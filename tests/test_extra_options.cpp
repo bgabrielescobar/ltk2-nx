@@ -40,7 +40,7 @@ int main() {
     menu.input(fb::extra_toggle);
     assert(menu.open());
     menu.input(fb::extra_accept); // Video y FPS
-    assert(menu.rows() == 8);
+    assert(menu.rows() == 9 && menu.value(8) == "NO" && menu.label(8) == "Uso CPU/GPU/RAM");
     assert(menu.value(7) == "Normal");
     assert(menu.value(2) == "FSR 1");
     assert(menu.value(5) == "16:9");

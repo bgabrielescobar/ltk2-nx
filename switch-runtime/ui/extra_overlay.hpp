@@ -8,6 +8,7 @@ class ExtraOverlay {
 public:
     ExtraOverlay();
     ~ExtraOverlay();
-    void render(const ExtraMenu&,float fps,int width,int height,bool save_error=false);
+    // stats: optional second line under the FPS (Extra > Video > Uso CPU/GPU/RAM).
+    void render(const ExtraMenu&,float fps,int width,int height,bool save_error=false,const char* stats=nullptr);
 };
 }

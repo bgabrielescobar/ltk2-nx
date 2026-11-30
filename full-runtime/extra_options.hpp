@@ -6,6 +6,7 @@
 namespace fb {
 struct ExtraOptions {
     bool show_fps = true;
+    bool show_stats = false; // CPU per core, GPU and RAM under the FPS (0.8.24)
     unsigned fps_limit = 60;
     unsigned quality = 0; // 0 crisp, 1 smooth, 2 sharpened, 3 FSR 1 (EASU+RCAS)
     unsigned output_height = 720;
@@ -40,7 +41,7 @@ public:
     unsigned rows() const {
         if (screen()==ExtraScreen::main) return 5;
         if (screen()==ExtraScreen::cheats) return 4;
-        if (screen()==ExtraScreen::video) return 8;
+        if (screen()==ExtraScreen::video) return 9;
         if (screen()==ExtraScreen::saves) return 3;
         if (screen()==ExtraScreen::imports) return unsigned(imports_.size()+1);
         return 2;
