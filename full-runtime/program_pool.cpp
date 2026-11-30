@@ -6,6 +6,7 @@
 #include "starlet/gx/gles/program_list.hpp"
 #include <GLES3/gl32.h>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
@@ -14,10 +15,10 @@
 #include <vector>
 
 namespace {
-struct Entry { std::string vertex, fragment; unsigned program; };
+struct Entry { std::string vertex, fragment; unsigned program; bool async = false; int link = 0, blocks = 0; };
 std::mutex pool_mutex;
 std::unordered_multimap<std::uint64_t, Entry> pool;
-std::uint64_t hits = 0, async_built = 0;
+std::uint64_t hits = 0, async_built = 0, async_invalid = 0;
 std::uint64_t key(const std::string& v, const std::string& f) {
     std::uint64_t h = 14695981039346656037ull;
     for (const auto* text : {&v, &f}) {
@@ -39,10 +40,25 @@ unsigned fb_program_pool_take(const std::string& vertex, const std::string& frag
     auto [a, b] = pool.equal_range(key(vertex, fragment));
     for (; a != b; ++a) {
         if (a->second.vertex != vertex || a->second.fragment != fragment) continue;
-        const unsigned program = a->second.program;
+        const Entry entry = a->second;
         pool.erase(a);
+        if (entry.async) {
+            // 0.8.22: the 0.8.21 console log had programs from builder threads that the GL thread
+            // could not use (no GXTransform block), and their draws were skipped for good. Check
+            // the program in this context; an unusable one is dropped and the caller links its own.
+            GLint link = 0, blocks = 0;
+            const bool named = glIsProgram(entry.program);
+            if (named) { glGetProgramiv(entry.program, GL_LINK_STATUS, &link); glGetProgramiv(entry.program, GL_ACTIVE_UNIFORM_BLOCKS, &blocks); }
+            const GLenum error = glGetError();
+            if (!named || !link || blocks <= 0 || glGetUniformBlockIndex(entry.program, "GXTransform") == GL_INVALID_INDEX) {
+                if (++async_invalid <= 8)
+                    std::fprintf(stderr, "SHADER_ASYNC_INVALID program=%u is_program=%d link=%d blocks=%d error=0x%x builder_link=%d builder_blocks=%d\n",
+                        entry.program, int(named), int(link), int(blocks), unsigned(error), entry.link, entry.blocks);
+                return 0;
+            }
+        }
         ++hits;
-        return program;
+        return entry.program;
     }
     return 0;
 }
@@ -66,7 +82,10 @@ void fb_program_pool_put(const std::string& vertex, const std::string& fragment,
     std::lock_guard<std::mutex> lock(pool_mutex);
     const auto k = key(vertex, fragment);
     if (contains(k, vertex, fragment)) { glDeleteProgram(program); return; }
-    pool.emplace(k, Entry{vertex, fragment, program});
+    Entry entry{vertex, fragment, program, true};
+    glGetProgramiv(program, GL_LINK_STATUS, &entry.link);
+    glGetProgramiv(program, GL_ACTIVE_UNIFORM_BLOCKS, &entry.blocks);
+    pool.emplace(k, std::move(entry));
     ++async_built;
 }
 // Each builder thread calls this first; the Switch frontend moves it off the guest core.
@@ -74,6 +93,7 @@ extern "C" __attribute__((weak)) void fb_builder_thread_start(unsigned) {}
 
 namespace fb {
 std::uint64_t program_pool_async_built() { std::lock_guard<std::mutex> lock(pool_mutex); return async_built; }
+std::uint64_t program_pool_async_invalid() { std::lock_guard<std::mutex> lock(pool_mutex); return async_invalid; }
 std::size_t program_pool_size() { std::lock_guard<std::mutex> lock(pool_mutex); return pool.size(); }
 std::uint64_t program_pool_hits() { std::lock_guard<std::mutex> lock(pool_mutex); return hits; }
 

@@ -544,8 +544,8 @@ static void runtime_main(void*) {
         padInitialize(&pads[3], HidNpadIdType_No4);
         for (int i = 0; i < 4; ++i) padUpdate(&pads[i]);
         fb_si_rumble_callback = apply_rumble;
-        gcrt::log("Lost Kingdoms II native port 0.8.21\n");
-        gcrt::log("BUILD inline_guest_access=1 gx_wake_on_wait=1 pc_sampler=2 shader_list_merge=1 exit_hold_ms=1500 deferred_efb=1 log_buffered=1 cheats=1 range_bias=approximate audio_drc=2pct audio_ring=fade5ms_resume60ms_drain6pct gpu_boost_option=1 skip_rejected=1 cylindrical=approximate shared_programs=1 program_limit=4096 disc_patch=1 language_option=1 texture_stats=1 async_shaders=1 efb_snapshots=1 prewarm_duplicates=0 efb_margin=64x2 log_flush_thread=1 log_line_flush=0 profiler=opt-in\n");
+        gcrt::log("Lost Kingdoms II native port 0.8.22\n");
+        gcrt::log("BUILD inline_guest_access=1 gx_wake_on_wait=1 pc_sampler=2 shader_list_merge=1 exit_hold_ms=1500 deferred_efb=1 log_buffered=1 cheats=1 range_bias=approximate audio_drc=2pct audio_ring=fade5ms_resume60ms_drain6pct gpu_boost_option=1 skip_rejected=1 cylindrical=approximate shared_programs=1 program_limit=4096 disc_patch=1 language_option=1 texture_stats=1 async_shaders=1 async_validate=1 efb_snapshots=1 prewarm_duplicates=0 efb_margin=64x2 log_flush_thread=1 log_line_flush=0 profiler=opt-in\n");
         gcrt::log("LOG_ARCHIVE previous=%s error=%d append=%d\n",archive.path.c_str(),archive.error,archive.error!=0);
     }
     const auto applet_type = appletGetAppletType();
@@ -798,9 +798,9 @@ static void run_guest_boot(SwitchRenderer* renderer, bool strict_textures, bool 
             if (builder.running) {
                 static std::size_t last_built = 0, last_requested = 0;
                 if (builder.built != last_built || builder.requested != last_requested || builder.pending)
-                    gcrt::log("SHADER_ASYNC list_built=%zu/%zu requested=%zu pending=%zu failed=%zu pooled=%llu\n",
+                    gcrt::log("SHADER_ASYNC list_built=%zu/%zu requested=%zu pending=%zu failed=%zu pooled=%llu invalid=%llu\n",
                         builder.built, builder.to_build, builder.requested, builder.pending, builder.failed,
-                        (unsigned long long)fb::program_pool_async_built());
+                        (unsigned long long)fb::program_pool_async_built(), (unsigned long long)fb::program_pool_async_invalid());
                 last_built = builder.built; last_requested = builder.requested;
             }
             const auto coherence=fb::coherence_stats();
