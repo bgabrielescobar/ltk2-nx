@@ -66,3 +66,15 @@ The user writes in Spanish: answer in Spanish, briefly.
 
 - deko3d POC: `tools/deko3d-poc/`. Its result: 106 shaders in 72 ms.
 - Kit for other ports: `serenia/gc-switch-porting-kit/` (THP, ubershader with its console lesson, efb_scale, UI). Update it when deko3d works.
+
+## Latest console result (after commit 30dd484)
+
+- The **GPU page fault is gone**. The game loads everything and closes only after entering gameplay (4 closes in a session).
+- New error in the logs (`switch/lostkingdoms2/logs/`, last 3 files): `Queue (0) entered error state` / **`GPU rejected command list`** (`info32: 32`), seen at `dkQueueFlush`/`dkFenceWait`.
+- `last operations` before the error: normal frames (`draw_indexed` for the stage, EFB copies `target 624/7`, present `target 0`). In one session there were live EFB peeks (`EFB_PEEKS deferred_hits=111 live=3`) just before.
+- Hypotheses to check, in order:
+  1. Reuse of command memory (`add_command_memory` in `dkgl_core.cpp`): a chunk reused while the GPU still executes it, or a list spanning chunks. Try `kCmdChunk = 4 MiB` with no reuse (always new chunks) to confirm.
+  2. The queue's `qm.commandMemorySize`/`flushThreshold` (4 MiB / 256 KiB) against very long lists. Try the defaults.
+  3. Commands recorded inside `cbAddMem` or barriers at chunk boundaries.
+  4. `glReadPixels`/`glFenceSync` → `flush()` called during recording (EFB peeks).
+- Use the debug build (`deko3dd`): it logs `dkgl: deko3d <function> ...` and the trace.
