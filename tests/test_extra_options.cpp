@@ -27,7 +27,7 @@ int main() {
     assert(o.fps_limit == 60); // 0.8.28: no longer saved/loaded, fixed cap
     assert(o.quality == 3);
     assert(fb_present_quality == 3);
-    assert(o.output_height == 1080);
+    assert(o.output_height == 720); // 0.8.33: output fixed at 720p (a saved 1080 reads back as 720)
     assert(o.gpu_frames == 2);
     assert(o.widescreen == true);
     assert(fb_present_widescreen == 1);
@@ -40,20 +40,25 @@ int main() {
     menu.input(fb::extra_toggle);
     assert(menu.open());
     menu.input(fb::extra_accept); // Video y FPS
-    assert(menu.rows() == 10 && menu.value(9) == "1x (640×480)" && menu.value(7) == "No" && menu.label(7) == "Uso CPU/GPU/RAM" && menu.value(8) == "4x");
-    // 0.8.28: no FPS limit row; rows are FPS, quality, output, GPU queue, aspect, rumble, GPU clock...
-    assert(menu.value(6) == "Normal");
+    // 0.8.33: overlay, quality, GPU queue, aspect, rumble, GPU clock, anisotropy, internal resolution.
+    assert(menu.rows() == 8 && menu.value(7) == "1x (640×480)" && menu.label(0) == "Rendimiento en pantalla" && menu.value(6) == "4x");
+    assert(menu.value(0) == "No" && menu.value(5) == "Normal");
     assert(menu.value(1) == "FSR 1");
-    assert(menu.value(4) == "16:9");
-    assert(menu.value(5) == "No");
+    assert(menu.value(3) == "16:9");
+    assert(menu.value(4) == "No");
+    // Overlay row cycles No -> FPS -> FPS + CPU/GPU/RAM -> No.
+    assert(menu.input(fb::extra_accept) && menu.value(0) == "FPS" && fb::extra_options().show_fps && !fb::extra_options().show_stats);
+    assert(menu.input(fb::extra_accept) && menu.value(0) == "FPS + CPU/GPU/RAM" && fb::extra_options().show_stats);
+    assert(menu.input(fb::extra_accept) && menu.value(0) == "No" && !fb::extra_options().show_fps && !fb::extra_options().show_stats);
+    assert(menu.input(fb::extra_left) && menu.value(0) == "FPS + CPU/GPU/RAM");
     // Toggle aspect and rumble via menu
-    for (int i = 0; i < 4; ++i) menu.input(fb::extra_down);
+    for (int i = 0; i < 3; ++i) menu.input(fb::extra_down);
     assert(menu.input(fb::extra_accept));
-    assert(menu.value(4) == "4:3");
+    assert(menu.value(3) == "4:3");
     assert(fb_present_widescreen == 0);
     menu.input(fb::extra_down);
     assert(menu.input(fb::extra_accept));
-    assert(menu.value(5) == "Sí");
+    assert(menu.value(4) == "Sí");
     assert(fb::extra_options().rumble == true);
 
     // Trucos: Vida Normal -> x2 -> x3 -> x5 -> Infinita -> Normal; EXP/Oro cycle and persist.

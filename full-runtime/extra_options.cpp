@@ -28,7 +28,7 @@ bool load_extra_options(const char* path){
         if(!std::strcmp(key,"show_fps")&&value<=1)next.show_fps=value;
         else if(!std::strcmp(key,"fast_start")&&value<=1)next.fast_start=value;
         else if(!std::strcmp(key,"quality")&&value<=3)next.quality=value;
-        else if(!std::strcmp(key,"output_height")&&(value==720||value==1080))next.output_height=value;
+        else if(!std::strcmp(key,"output_height")&&(value==720||value==1080))next.output_height=720;
         else if(!std::strcmp(key,"gpu_frames")&&(value==1||value==2))next.gpu_frames=value;
         else if(!std::strcmp(key,"widescreen")&&value<=1)next.widescreen=value;
         else if(!std::strcmp(key,"rumble")&&value<=1)next.rumble=value;
@@ -100,16 +100,15 @@ bool ExtraMenu::input(unsigned p){
         return true;
     }
     if(screen()==ExtraScreen::video){
-        if(row==0)o.show_fps=!o.show_fps;
+        // 0.8.33: one row for the overlay (No / FPS / FPS + CPU/GPU/RAM) and no output-resolution row.
+        if(row==0){unsigned m=o.show_fps?(o.show_stats?2:1):0;m=(m+((p&extra_left)?2:1))%3;o.show_fps=m>0;o.show_stats=m==2;}
         if(row==1){o.quality=(o.quality+((p&extra_left)?3:1))%4;fb_present_quality=int(o.quality);}
-        if(row==2)o.output_height=o.output_height==720?1080:720;
-        if(row==3)o.gpu_frames=o.gpu_frames==1?2:1;
-        if(row==4){o.widescreen=!o.widescreen;fb_present_widescreen=int(o.widescreen);}
-        if(row==5)o.rumble=!o.rumble;
-        if(row==6)o.gpu_boost=!o.gpu_boost;
-        if(row==7)o.show_stats=!o.show_stats;
-        if(row==9)o.internal_scale=(p&extra_left)?(o.internal_scale+1)%3+1:o.internal_scale%3+1;
-        if(row==8){static const unsigned steps[]={1,2,4,8,16};unsigned i=0;while(i<5&&steps[i]!=o.anisotropy)++i;if(i==5)i=2;o.anisotropy=steps[(i+((p&extra_left)?4:1))%5];}
+        if(row==2)o.gpu_frames=o.gpu_frames==1?2:1;
+        if(row==3){o.widescreen=!o.widescreen;fb_present_widescreen=int(o.widescreen);}
+        if(row==4)o.rumble=!o.rumble;
+        if(row==5)o.gpu_boost=!o.gpu_boost;
+        if(row==7)o.internal_scale=(p&extra_left)?(o.internal_scale+1)%3+1:o.internal_scale%3+1;
+        if(row==6){static const unsigned steps[]={1,2,4,8,16};unsigned i=0;while(i<5&&steps[i]!=o.anisotropy)++i;if(i==5)i=2;o.anisotropy=steps[(i+((p&extra_left)?4:1))%5];}
     }
     return true;
 }
@@ -126,7 +125,7 @@ std::string ExtraMenu::title()const{
 std::string ExtraMenu::label(unsigned row)const{
     static const char* main[]={"Video y rendimiento","Partidas","Trucos","Idioma (al reiniciar)","Volver al juego"};
     if(screen()==ExtraScreen::cheats){static const char* labels[]={"Vida (menos daño)","Experiencia","Oro","Volver"};return labels[row];}
-    static const char* video[]={"Mostrar FPS","Calidad de imagen","Resolución de salida","Cola GPU (cuadros)","Relación de aspecto","Vibración (HD Rumble)","Reloj GPU (batería)","Uso CPU/GPU/RAM","Filtro anisotrópico","Resolución interna (al reiniciar)"};
+    static const char* video[]={"Rendimiento en pantalla","Calidad de imagen","Cola GPU (cuadros)","Relación de aspecto","Vibración (HD Rumble)","Reloj GPU (batería)","Filtro anisotrópico","Resolución interna (al reiniciar)"};
     if(screen()==ExtraScreen::saves){static const char* labels[]={"Arranque rápido","Importar .gci","Volver"};return labels[row];}
     if(screen()==ExtraScreen::imports)return row<imports_.size()?imports_[row].substr(0,40):"Volver";
     if(screen()==ExtraScreen::confirm_import)return row==0?"Cancelar":"Importar y salir";
@@ -147,15 +146,13 @@ std::string ExtraMenu::value(unsigned row)const{
     if(screen()==ExtraScreen::saves)return row==0?yes(o.fast_start):row==1?"›":"";
     if(screen()==ExtraScreen::imports||screen()==ExtraScreen::confirm_import)return "";
     if(screen()==ExtraScreen::video){
-        if(row==0)return yes(o.show_fps);
+        if(row==0)return !o.show_fps?"No":o.show_stats?"FPS + CPU/GPU/RAM":"FPS";
         if(row==1)return o.quality==3?"FSR 1":o.quality==2?"Realce":o.quality?"Suave":"Nítida";
-        if(row==2)return std::to_string(o.output_height)+"p";
-        if(row==3)return std::to_string(o.gpu_frames);
-        if(row==4)return o.widescreen?"16:9":"4:3";
-        if(row==5)return yes(o.rumble);
-        if(row==6)return o.gpu_boost?"768 MHz":"Normal";
-        if(row==7)return yes(o.show_stats);
-        if(row==8)return o.anisotropy==1?"No":std::to_string(o.anisotropy)+"x";
+        if(row==2)return std::to_string(o.gpu_frames);
+        if(row==3)return o.widescreen?"16:9":"4:3";
+        if(row==4)return yes(o.rumble);
+        if(row==5)return o.gpu_boost?"768 MHz":"Normal";
+        if(row==6)return o.anisotropy==1?"No":std::to_string(o.anisotropy)+"x";
         return std::to_string(o.internal_scale)+"x ("+std::to_string(640*o.internal_scale)+"×"+std::to_string(480*o.internal_scale)+")";
     }
     return "";
@@ -167,12 +164,12 @@ std::string ExtraMenu::help(unsigned row)const{
             "Vida, experiencia y oro. Se guardan con tus ajustes.","Español o inglés. Se aplica la próxima vez que abras el juego.","Cierra este menú y vuelve al juego."};
         return row<5?t[row]:"";}
     case ExtraScreen::video:{
-        static const char* t[]={"Muestra los FPS en la esquina superior izquierda.",
-            "Escalado de la imagen: Nítida, Suave, Realce o FSR 1.","720p o 1080p. 1080p puede bajar los FPS en zonas pesadas.",
+        static const char* t[]={"FPS en la esquina superior izquierda; con CPU/GPU/RAM añade el uso de cada núcleo, la GPU y la memoria.",
+            "Escalado de la imagen: Nítida, Suave, Realce o FSR 1.",
             "1 = menos retraso. 2 = más fluido si la GPU va cargada (resolución 2x/3x).","4:3 es el formato original; 16:9 estira la imagen.",
             "Vibración HD de los controles.","768 MHz da más margen a la GPU y gasta más batería.",
-            "Muestra bajo los FPS el uso de cada núcleo, de la GPU y de la memoria.","Texturas más nítidas en suelos y paredes vistos en ángulo.","Dibuja el 3D a 2x o 3x: más nítido, más carga de GPU. Al reiniciar."};
-        return row<10?t[row]:"";}
+            "Texturas más nítidas en suelos y paredes vistos en ángulo.","Dibuja el 3D a 2x o 3x: más nítido, más carga de GPU. Al reiniciar."};
+        return row<8?t[row]:"";}
     case ExtraScreen::saves:{
         static const char* t[]={"Pulsa START en las intros por ti. No es un estado guardado.","Coloca la partida en /switch/lostkingdoms2/imports/.","Vuelve al menú anterior."};
         return row<3?t[row]:"";}

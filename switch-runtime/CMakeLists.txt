@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(lostkingdoms2_switch VERSION 0.8.32 LANGUAGES C CXX ASM)
+project(lostkingdoms2_switch VERSION 0.8.33 LANGUAGES C CXX ASM)
 set(CMAKE_DL_LIBS "") # EGL entry points are statically linked on Switch.
 set(CMAKE_CXX_STANDARD 20)
 get_filename_component(FB_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
@@ -78,7 +78,7 @@ target_compile_options(lostkingdoms2-switch PRIVATE -O3 -mcpu=cortex-a57+crc+cry
 target_link_libraries(lostkingdoms2-switch PRIVATE lk2_game starlet_gx_gles PkgConfig::FB_SDL PkgConfig::FB_EGL PkgConfig::FB_GLES)
 # 0.8.32: every shader source the Mesa build creates is saved for the deko3d pack (shader_dump.cpp).
 target_link_options(lostkingdoms2-switch PRIVATE -flto=4 "-Wl,-Map,${FB_PRIVATE}/lostkingdoms2-switch.map" -Wl,--wrap=glCreateShader -Wl,--wrap=glShaderSource)
-nx_generate_nacp("${FB_PRIVATE}/lostkingdoms2-switch.nacp" NAME "Lost Kingdoms II" AUTHOR "Lost Kingdoms II Port" VERSION "0.8.32")
+nx_generate_nacp("${FB_PRIVATE}/lostkingdoms2-switch.nacp" NAME "Lost Kingdoms II" AUTHOR "Lost Kingdoms II Port" VERSION "0.8.33")
 nx_create_nro(lostkingdoms2-switch OUTPUT "${FB_PRIVATE}/lostkingdoms2-switch.nro" NACP "${FB_PRIVATE}/lostkingdoms2-switch.nacp" ICON "${CMAKE_CURRENT_SOURCE_DIR}/icon.jpg")
 
 # deko3d build (docs/DEKO3D.md): the same game with dkgl, the GLES/EGL subset on deko3d, in place of Mesa.
@@ -94,5 +94,5 @@ target_compile_options(lostkingdoms2-deko3d PRIVATE -O3 -mcpu=cortex-a57+crc+cry
 target_include_directories(lostkingdoms2-deko3d PRIVATE $<TARGET_PROPERTY:PkgConfig::FB_GLES,INTERFACE_INCLUDE_DIRECTORIES> $<TARGET_PROPERTY:PkgConfig::FB_EGL,INTERFACE_INCLUDE_DIRECTORIES>)
 target_link_libraries(lostkingdoms2-deko3d PRIVATE lk2_game starlet_gx_gles dkgl PkgConfig::FB_SDL)
 target_link_options(lostkingdoms2-deko3d PRIVATE -flto=4 "-Wl,-Map,${FB_PRIVATE}/lostkingdoms2-deko3d.map")
-nx_generate_nacp("${FB_PRIVATE}/lostkingdoms2-deko3d.nacp" NAME "Lost Kingdoms II (deko3d)" AUTHOR "Lost Kingdoms II Port" VERSION "0.8.32")
+nx_generate_nacp("${FB_PRIVATE}/lostkingdoms2-deko3d.nacp" NAME "Lost Kingdoms II (deko3d)" AUTHOR "Lost Kingdoms II Port" VERSION "0.8.33")
 nx_create_nro(lostkingdoms2-deko3d OUTPUT "${FB_PRIVATE}/lostkingdoms2-deko3d.nro" NACP "${FB_PRIVATE}/lostkingdoms2-deko3d.nacp" ICON "${CMAKE_CURRENT_SOURCE_DIR}/icon.jpg")

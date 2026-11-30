@@ -72,6 +72,20 @@ DkSampler make_sampler(GLint minf, GLint magf, GLint ws, GLint wt, float min_lod
     return s;
 }
 
+// Last bindings emitted in the current submission (skips identical re-binds; 2026-11-30 console:
+// the GL thread was the bottleneck in heavy areas).
+struct Bound {
+    uint64_t epoch = 0;
+    const void* vertex = nullptr; const void* fragment = nullptr; // LoadedShader (stable, from the pack)
+    std::array<std::pair<DkGpuAddr, uint32_t>, 16> ubo{};
+    std::array<std::array<DkResHandle, 32>, 2> textures{};
+    void sync() {
+        if (epoch == bind_epoch) return;
+        *this = Bound{};
+        epoch = bind_epoch;
+    }
+} bound;
+
 struct Emitted {
     GLint viewport[4] = {-1, -1, -1, -1};
     float near = -1, far = -1;
@@ -180,8 +194,12 @@ void emit_fixed_state() {
 }
 
 bool emit_program(Program& pr) {
-    DkShader const* shaders[] = {&pr.vertex->shader, &pr.fragment->shader};
-    dkCmdBufBindShaders(cmd(), DkStageFlag_GraphicsMask, shaders, 2);
+    bound.sync();
+    if (bound.vertex != pr.vertex || bound.fragment != pr.fragment) {
+        DkShader const* shaders[] = {&pr.vertex->shader, &pr.fragment->shader};
+        dkCmdBufBindShaders(cmd(), DkStageFlag_GraphicsMask, shaders, 2);
+        bound.vertex = pr.vertex; bound.fragment = pr.fragment;
+    }
     // Loose uniform blocks: re-uploaded once per submission or when changed.
     const uint64_t seq = recording_seq();
     auto upload = [&](std::vector<uint8_t>& data, bool& dirty, DkGpuAddr& addr, int binding, DkStage stage) {
@@ -215,6 +233,9 @@ void emit_uniform_buffers() {
         size = std::min<uint32_t>(std::min<uint32_t>((size + 255) & ~255u, room), DK_UNIFORM_BUF_MAX_SIZE);
         if (!size) continue;
         const DkGpuAddr addr = b->memory.gpu + DkGpuAddr(r.offset);
+        bound.sync();
+        if (bound.ubo[i].first == addr && bound.ubo[i].second == size) continue;
+        bound.ubo[i] = {addr, size};
         dkCmdBufBindUniformBuffer(cmd(), DkStage_Vertex, i, addr, size);
         dkCmdBufBindUniformBuffer(cmd(), DkStage_Fragment, i, addr, size);
     }
@@ -241,7 +262,11 @@ void emit_textures(Program& pr) {
                                   t->base_level, t->max_level, t->levels);
             const uint32_t sampler = sampler_descriptor(ds);
             bind_descriptor_sets();
-            dkCmdBufBindTexture(cmd(), stage ? DkStage_Fragment : DkStage_Vertex, uint32_t(binding), dkMakeTextureHandle(t->descriptor, sampler));
+            const DkResHandle handle = dkMakeTextureHandle(t->descriptor, sampler);
+            bound.sync();
+            if (bound.textures[stage][binding] == handle) continue;
+            bound.textures[stage][binding] = handle;
+            dkCmdBufBindTexture(cmd(), stage ? DkStage_Fragment : DkStage_Vertex, uint32_t(binding), handle);
         }
     }
 }

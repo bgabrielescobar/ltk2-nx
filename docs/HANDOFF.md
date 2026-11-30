@@ -105,3 +105,37 @@ The user writes in Spanish: answer in Spanish, briefly.
   - **3 swapchain images** (was 2). With 2 images, a frame slightly over 33 ms waits a whole vblank.
   - New `DKGL_PERF` line every 2 s: `max_frame_ms`, fence waits (`waits`/`wait_ms`/`max_wait_ms`), `ring_waits`, `acquire_ms`, `max_flush_ms`.
   - Read it beside the windows with a dip to see whether time goes to fences, the transient ring, acquire, or the CPU (renderer/guest).
+
+## Second deko3d session with DKGL_PERF (new area) and 0.8.33
+
+Logs: `runtime.log` from the current session is archived only at the next start. Use `tools/scripts-deko3d/pull_runtime_log.ps1`.
+
+**Measured.** The dips came from the **CPU, not the GPU or dkgl's waits**:
+- `waits` ≤ 20 ms per 2 s, `ring_waits=0`, `acquire` about 9 ms.
+- In the heavy windows, `cpu0` 65–85 %, `cpu1/2` about 50 %, GX `busy_ms` 1300–1570 of 2000, GPU 0–50 %.
+
+**deko3d against Mesa** (gameplay averages):
+
+| | Mesa 0.8.32 | deko3d |
+|---|---|---|
+| cpu0 | ~40 % | 45–58 % |
+| GX busy | ~600 ms | 915–1189 ms |
+| `draw_api_ms` | 317 | 451 |
+| GPU | ~50 % | ~30 % (many readings at 0) |
+| RAM max | 375 MiB | 375 MiB |
+
+So dkgl spends more CPU per draw. The GL worker is the bottleneck in heavy areas.
+
+**0.8.33 (deko3d build, uploaded, untested):**
+- Sampler key built from raw integers and float bits instead of `snprintf` per texture per draw.
+- Bind cache per submission: shaders, UBO ranges and texture handles are not re-emitted when unchanged (`bind_epoch` is bumped at each flush).
+- Menu:
+  - the "Resolución de salida" row is removed; output is fixed at 720p and a saved 1080 reads back as 720;
+  - "Mostrar FPS" and "Uso CPU/GPU/RAM" are merged into **"Rendimiento en pantalla"**: No / FPS / FPS + CPU/GPU/RAM;
+  - the video menu has 8 rows;
+  - the `test-extra-options` test passes.
+
+**Next if CPU is still high:**
+- cache the vertex input state (`emit_vertex_input` rebuilds and binds attributes and buffers on every draw);
+- skip `emit_fixed_state` after `glUseProgram`, which sets `state_dirty` unnecessarily;
+- move the loose uniforms to a single per-draw push (`dkCmdBufPushConstants`).

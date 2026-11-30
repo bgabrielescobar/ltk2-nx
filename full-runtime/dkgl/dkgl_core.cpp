@@ -44,7 +44,7 @@ struct Device {
     // Thread that made the context current (GL is single-threaded; deko3d command buffers are not
     // thread-safe: a second thread recording corrupts the command stream).
     std::thread::id owner;
-    std::map<std::string, uint32_t> sampler_cache;
+    std::map<std::array<uint32_t, 11>, uint32_t> sampler_cache;
     bool descriptors_dirty = false;
     // EGL.
     bool initialized = false, context_created = false;
@@ -59,6 +59,9 @@ struct Device {
 };
 Device g;
 Context* g_context = nullptr;
+} // namespace
+uint64_t bind_epoch = 1;
+namespace {
 
 struct Stats {
     uint64_t window_start = 0, last_present = 0;
@@ -292,6 +295,7 @@ uint64_t flush() {
     dkQueueSignalFence(g.queue, &fence, true);
     dkQueueFlush(g.queue);
     ++stats.flushes;
+    ++bind_epoch;
     stats.max_flush = std::max(stats.max_flush, armGetSystemTick() - flush_start);
     g.fences.push_back({seq, fence});
     g.submitted = seq;
@@ -387,13 +391,14 @@ void free_image_descriptor_later(uint32_t slot) {
 // The key lists the fields one by one: the raw struct has uninitialised padding (0.8.32 console
 // run: every draw looked new, 4295 "exhausted" log lines per session and ~1 FPS from the logging).
 // A full table recycles the least recently used slot whose last submission completed.
-std::vector<std::pair<std::string, uint64_t>> sampler_slots; // key, last use
+// 2026-11-30 console: the snprintf key (per texture, per draw) cost GL-thread time in heavy areas;
+// the same fields as raw integers / float bits.
+std::vector<std::pair<std::array<uint32_t, 11>, uint64_t>> sampler_slots; // key, last use
 uint32_t sampler_descriptor(const DkSampler& s) {
-    char key[160];
-    const int n = std::snprintf(key, sizeof key, "%d %d %d %d %d %d %a %a %a %a %a", int(s.minFilter), int(s.magFilter), int(s.mipFilter),
-                                int(s.wrapMode[0]), int(s.wrapMode[1]), int(s.wrapMode[2]), double(s.lodClampMin), double(s.lodClampMax),
-                                double(s.lodBias), double(s.maxAnisotropy), double(s.lodSnap));
-    std::string k(key, size_t(n > 0 ? n : 0));
+    auto bits = [](float f) { uint32_t u; std::memcpy(&u, &f, 4); return u; };
+    const std::array<uint32_t, 11> k = {uint32_t(s.minFilter), uint32_t(s.magFilter), uint32_t(s.mipFilter),
+                                        uint32_t(s.wrapMode[0]), uint32_t(s.wrapMode[1]), uint32_t(s.wrapMode[2]),
+                                        bits(s.lodClampMin), bits(s.lodClampMax), bits(s.lodBias), bits(s.maxAnisotropy), bits(s.lodSnap)};
     auto it = g.sampler_cache.find(k);
     if (it != g.sampler_cache.end()) { sampler_slots[it->second].second = recording_seq(); return it->second; }
     uint32_t slot;

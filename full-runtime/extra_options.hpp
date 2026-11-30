@@ -46,7 +46,7 @@ public:
     unsigned rows() const {
         if (screen()==ExtraScreen::main) return 5;
         if (screen()==ExtraScreen::cheats) return 4;
-        if (screen()==ExtraScreen::video) return 10;
+        if (screen()==ExtraScreen::video) return 8;
         if (screen()==ExtraScreen::saves) return 3;
         if (screen()==ExtraScreen::imports) return unsigned(imports_.size()+1);
         return 2;

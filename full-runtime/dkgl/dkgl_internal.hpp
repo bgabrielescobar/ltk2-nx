@@ -59,6 +59,7 @@ Alloc transient(uint32_t size, uint32_t align);
 DkCmdBuf cmd();
 uint64_t recording_seq();             // submission the commands recorded now belong to
 uint64_t flush();                     // submits; returns the flushed submission
+extern uint64_t bind_epoch;           // bumped at each submission: cached GPU bindings are re-emitted
 void wait(uint64_t seq);              // waits for a flushed submission
 bool done(uint64_t seq);
 void finish();                        // flush + wait idle
