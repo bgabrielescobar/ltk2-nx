@@ -6,7 +6,9 @@
 namespace fb {
 struct ExtraOptions {
     bool show_fps = true;
-    bool ubershader = false; // fragment ubershader: no TEV shader compiles while playing, applied at start (0.8.29)
+    // 0.8.31: the fragment ubershader left the menu (0.8.30 console: GPU 96 %, ~16 FPS in combat); a saved value
+    // is ignored and ubershader.flag keeps it as an experiment.
+    bool ubershader = false;
     unsigned internal_scale = 1; // EFB scale 1-3, applied at start (0.8.27)
     unsigned anisotropy = 4; // 1, 2, 4, 8, 16: mipmapped textures (0.8.26)
     bool show_stats = false; // CPU per core, GPU and RAM under the FPS (0.8.24)
@@ -44,7 +46,7 @@ public:
     unsigned rows() const {
         if (screen()==ExtraScreen::main) return 5;
         if (screen()==ExtraScreen::cheats) return 4;
-        if (screen()==ExtraScreen::video) return 11;
+        if (screen()==ExtraScreen::video) return 10;
         if (screen()==ExtraScreen::saves) return 3;
         if (screen()==ExtraScreen::imports) return unsigned(imports_.size()+1);
         return 2;

@@ -558,7 +558,7 @@ static void runtime_main(void*) {
         padInitialize(&pads[3], HidNpadIdType_No4);
         for (int i = 0; i < 4; ++i) padUpdate(&pads[i]);
         fb_si_rumble_callback = apply_rumble;
-        gcrt::log("Lost Kingdoms II native port 0.8.30\n");
+        gcrt::log("Lost Kingdoms II native port 0.8.31\n");
         gcrt::log("BUILD inline_guest_access=1 gx_wake_on_wait=1 pc_sampler=2 shader_list_merge=1 exit_hold_ms=1500 deferred_efb=1 log_buffered=1 cheats=1 range_bias=approximate audio_drc=2pct audio_ring=fade5ms_resume60ms_drain6pct gpu_boost_option=1 skip_rejected=1 cylindrical=approximate shared_programs=1 program_limit=4096 disc_patch=1 language_option=1 texture_stats=1 async_shaders=opt-in system_load=1 thp_native=1 anisotropy=1 ui=roboto efb_scale=option efb_snapshots=1 prewarm_duplicates=0 efb_margin=64x2 log_flush_thread=1 log_line_flush=0 profiler=opt-in\n");
         gcrt::log("LOG_ARCHIVE previous=%s error=%d append=%d\n",archive.path.c_str(),archive.error,archive.error!=0);
     }
@@ -628,9 +628,9 @@ static void runtime_main(void*) {
     // 0.8.29: fragment ubershader (Extra > Video > Shaders), read when programs are planned:
     // a new TEV setup reuses the program linked for its vertex program instead of compiling.
     {
-        const bool uber = fb::extra_options().ubershader || access("sdmc:/switch/lostkingdoms2/ubershader.flag", F_OK) == 0;
+        const bool uber = access("sdmc:/switch/lostkingdoms2/ubershader.flag", F_OK) == 0;
         setenv("FB_UBERSHADER", uber ? "1" : "0", 1);
-        gcrt::log("UBERSHADER %s (Extra > Video > Shaders; indirect/Z-texture programs stay specialised)\n", uber ? "on" : "off");
+        gcrt::log("UBERSHADER %s (ubershader.flag experiment; GPU-bound on Switch, see kit)\n", uber ? "on" : "off");
     }
     auto* renderer = new SwitchRenderer;
     active_renderer = renderer;

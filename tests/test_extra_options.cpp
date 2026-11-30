@@ -40,7 +40,7 @@ int main() {
     menu.input(fb::extra_toggle);
     assert(menu.open());
     menu.input(fb::extra_accept); // Video y FPS
-    assert(menu.rows() == 11 && menu.value(10) == "Normal" && menu.label(10) == "Shaders (al reiniciar)" && menu.value(9) == "1x (640×480)" && menu.value(7) == "No" && menu.label(7) == "Uso CPU/GPU/RAM" && menu.value(8) == "4x");
+    assert(menu.rows() == 10 && menu.value(9) == "1x (640×480)" && menu.value(7) == "No" && menu.label(7) == "Uso CPU/GPU/RAM" && menu.value(8) == "4x");
     // 0.8.28: no FPS limit row; rows are FPS, quality, output, GPU queue, aspect, rumble, GPU clock...
     assert(menu.value(6) == "Normal");
     assert(menu.value(1) == "FSR 1");

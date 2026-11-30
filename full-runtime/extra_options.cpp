@@ -36,7 +36,6 @@ bool load_extra_options(const char* path){
         else if(!std::strcmp(key,"spanish")&&value<=1)next.spanish=value;
         else if(!std::strcmp(key,"show_stats")&&value<=1)next.show_stats=value;
         else if(!std::strcmp(key,"internal_scale")&&value>=1&&value<=3)next.internal_scale=value;
-        else if(!std::strcmp(key,"ubershader")&&value<=1)next.ubershader=value!=0;
         else if(!std::strcmp(key,"anisotropy")&&(value==1||value==2||value==4||value==8||value==16))next.anisotropy=value;
         else if(!std::strcmp(key,"hp_mult")&&(value==0||value==1||value==2||value==3||value==5))next.hp_mult=value;
         else if(!std::strcmp(key,"exp_mult")&&(value==1||value==2||value==3||value==5))next.exp_mult=value;
@@ -109,7 +108,6 @@ bool ExtraMenu::input(unsigned p){
         if(row==5)o.rumble=!o.rumble;
         if(row==6)o.gpu_boost=!o.gpu_boost;
         if(row==7)o.show_stats=!o.show_stats;
-        if(row==10)o.ubershader=!o.ubershader;
         if(row==9)o.internal_scale=(p&extra_left)?(o.internal_scale+1)%3+1:o.internal_scale%3+1;
         if(row==8){static const unsigned steps[]={1,2,4,8,16};unsigned i=0;while(i<5&&steps[i]!=o.anisotropy)++i;if(i==5)i=2;o.anisotropy=steps[(i+((p&extra_left)?4:1))%5];}
     }
@@ -128,7 +126,7 @@ std::string ExtraMenu::title()const{
 std::string ExtraMenu::label(unsigned row)const{
     static const char* main[]={"Video y rendimiento","Partidas","Trucos","Idioma (al reiniciar)","Volver al juego"};
     if(screen()==ExtraScreen::cheats){static const char* labels[]={"Vida (menos daño)","Experiencia","Oro","Volver"};return labels[row];}
-    static const char* video[]={"Mostrar FPS","Calidad de imagen","Resolución de salida","Cola GPU (cuadros)","Relación de aspecto","Vibración (HD Rumble)","Reloj GPU (batería)","Uso CPU/GPU/RAM","Filtro anisotrópico","Resolución interna (al reiniciar)","Shaders (al reiniciar)"};
+    static const char* video[]={"Mostrar FPS","Calidad de imagen","Resolución de salida","Cola GPU (cuadros)","Relación de aspecto","Vibración (HD Rumble)","Reloj GPU (batería)","Uso CPU/GPU/RAM","Filtro anisotrópico","Resolución interna (al reiniciar)"};
     if(screen()==ExtraScreen::saves){static const char* labels[]={"Arranque rápido","Importar .gci","Volver"};return labels[row];}
     if(screen()==ExtraScreen::imports)return row<imports_.size()?imports_[row].substr(0,40):"Volver";
     if(screen()==ExtraScreen::confirm_import)return row==0?"Cancelar":"Importar y salir";
@@ -158,7 +156,6 @@ std::string ExtraMenu::value(unsigned row)const{
         if(row==6)return o.gpu_boost?"768 MHz":"Normal";
         if(row==7)return yes(o.show_stats);
         if(row==8)return o.anisotropy==1?"No":std::to_string(o.anisotropy)+"x";
-        if(row==10)return o.ubershader?"Ubershader":"Normal";
         return std::to_string(o.internal_scale)+"x ("+std::to_string(640*o.internal_scale)+"×"+std::to_string(480*o.internal_scale)+")";
     }
     return "";
@@ -174,9 +171,8 @@ std::string ExtraMenu::help(unsigned row)const{
             "Escalado de la imagen: Nítida, Suave, Realce o FSR 1.","720p o 1080p. 1080p puede bajar los FPS en zonas pesadas.",
             "1 = menos retraso. 2 = más fluido si la GPU va cargada (resolución 2x/3x).","4:3 es el formato original; 16:9 estira la imagen.",
             "Vibración HD de los controles.","768 MHz da más margen a la GPU y gasta más batería.",
-            "Muestra bajo los FPS el uso de cada núcleo, de la GPU y de la memoria.","Texturas más nítidas en suelos y paredes vistos en ángulo.","Dibuja el 3D a 2x o 3x: más nítido, más carga de GPU. Al reiniciar.",
-            "Ubershader: sin tirones por compilar shaders, algo más de carga de GPU. Al reiniciar."};
-        return row<11?t[row]:"";}
+            "Muestra bajo los FPS el uso de cada núcleo, de la GPU y de la memoria.","Texturas más nítidas en suelos y paredes vistos en ángulo.","Dibuja el 3D a 2x o 3x: más nítido, más carga de GPU. Al reiniciar."};
+        return row<10?t[row]:"";}
     case ExtraScreen::saves:{
         static const char* t[]={"Pulsa START en las intros por ti. No es un estado guardado.","Coloca la partida en /switch/lostkingdoms2/imports/.","Vuelve al menú anterior."};
         return row<3?t[row]:"";}
