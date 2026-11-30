@@ -274,15 +274,36 @@ void free_image_descriptor_later(uint32_t slot) {
     if (slot) g.free_image_descriptors.insert(g.free_image_descriptors.begin(), slot);
 }
 
+// The key lists the fields one by one: the raw struct has uninitialised padding (0.8.32 console
+// run: every draw looked new, 4295 "exhausted" log lines per session and ~1 FPS from the logging).
+// A full table recycles the least recently used slot whose last submission completed.
+std::vector<std::pair<std::string, uint64_t>> sampler_slots; // key, last use
 uint32_t sampler_descriptor(const DkSampler& s) {
-    std::string key(reinterpret_cast<const char*>(&s), sizeof s);
-    auto it = g.sampler_cache.find(key);
-    if (it != g.sampler_cache.end()) return it->second;
-    const uint32_t slot = uint32_t(g.sampler_cache.size());
-    if (slot >= kSamplerDescriptors) { log("dkgl: sampler descriptors exhausted\n"); return 0; }
+    char key[160];
+    const int n = std::snprintf(key, sizeof key, "%d %d %d %d %d %d %a %a %a %a %a", int(s.minFilter), int(s.magFilter), int(s.mipFilter),
+                                int(s.wrapMode[0]), int(s.wrapMode[1]), int(s.wrapMode[2]), double(s.lodClampMin), double(s.lodClampMax),
+                                double(s.lodBias), double(s.maxAnisotropy), double(s.lodSnap));
+    std::string k(key, size_t(n > 0 ? n : 0));
+    auto it = g.sampler_cache.find(k);
+    if (it != g.sampler_cache.end()) { sampler_slots[it->second].second = recording_seq(); return it->second; }
+    uint32_t slot;
+    if (sampler_slots.size() < kSamplerDescriptors) {
+        slot = uint32_t(sampler_slots.size());
+        sampler_slots.push_back({k, recording_seq()});
+    } else {
+        slot = 0;
+        uint64_t oldest = ~uint64_t(0);
+        for (uint32_t i = 0; i < sampler_slots.size(); ++i)
+            if (sampler_slots[i].second < oldest) { oldest = sampler_slots[i].second; slot = i; }
+        if (!done(oldest)) wait(oldest);
+        g.sampler_cache.erase(sampler_slots[slot].first);
+        sampler_slots[slot] = {k, recording_seq()};
+        static unsigned recycled = 0;
+        if (++recycled == 1 || recycled % 1000 == 0) log("dkgl: sampler descriptors recycled %u times\n", recycled);
+    }
     auto* d = reinterpret_cast<DkSamplerDescriptor*>(static_cast<uint8_t*>(dkMemBlockGetCpuAddr(g.descriptors)) + kImageDescriptors * 32) + slot;
     dkSamplerDescriptorInitialize(d, &s);
-    g.sampler_cache.emplace(std::move(key), slot);
+    g.sampler_cache[k] = slot;
     g.descriptors_dirty = true;
     return slot;
 }
@@ -364,8 +385,9 @@ void present() {
     dkImageViewDefaults(&dst, &g.swap_images[slot]);
     DkImageRect r = {0, 0, 0, c.back_width, c.back_height, 1};
     dkCmdBufBarrier(g.cmd, DkBarrier_Fragments, 0);
-    // Row 0 of GL's image is the bottom row: flip into the swapchain's top-down image.
-    dkCmdBufBlitImage(g.cmd, &src, &r, &dst, &r, DkBlitFlag_FlipY | DkBlitFlag_FilterNearest | DkBlitFlag_ModeBlit, 0);
+    // No flip: the 0.8.32 console run showed FlipY turned the picture upside down, so the
+    // swapchain already presents GL's bottom-up rows the right way round.
+    dkCmdBufBlitImage(g.cmd, &src, &r, &dst, &r, DkBlitFlag_FilterNearest | DkBlitFlag_ModeBlit, 0);
     dkCmdBufBarrier(g.cmd, DkBarrier_Fragments, 0);
     flush();
     dkQueuePresentImage(g.queue, g.swapchain, slot);
