@@ -4,14 +4,18 @@
 #include "starlet/gx/gles/program_list.hpp"
 
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <set>
 #include <string>
 
 using namespace starlet::gx;
 
+extern "C" int fb_efb_scale; // fast_shader.cpp copy: EFB scale baked into fog coordinates
+
 int main(int argc, char** argv) {
-    if (argc < 2) { std::fprintf(stderr, "usage: shader-census programs.list\n"); return 2; }
+    if (argc < 2) { std::fprintf(stderr, "usage: shader-census programs.list [dump]  (FB_EFB_SCALE=1..3)\n"); return 2; }
+    if (const char* s = std::getenv("FB_EFB_SCALE")) fb_efb_scale = std::atoi(s);
     std::set<std::string> vertices, fragments, pairs;
     std::map<std::string, unsigned> features;
     unsigned planned = 0, rejected = 0, max_stages = 0;
