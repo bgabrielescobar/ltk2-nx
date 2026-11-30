@@ -24,7 +24,7 @@ int main() {
     fb_present_widescreen = 0;
     assert(fb::load_extra_options(path.c_str()));
     assert(o.show_fps == false);
-    assert(o.fps_limit == 30);
+    assert(o.fps_limit == 60); // 0.8.28: no longer saved/loaded, fixed cap
     assert(o.quality == 3);
     assert(fb_present_quality == 3);
     assert(o.output_height == 1080);
@@ -40,19 +40,20 @@ int main() {
     menu.input(fb::extra_toggle);
     assert(menu.open());
     menu.input(fb::extra_accept); // Video y FPS
-    assert(menu.rows() == 11 && menu.value(10) == "1x (640×480)" && menu.value(8) == "No" && menu.label(8) == "Uso CPU/GPU/RAM" && menu.value(9) == "4x");
-    assert(menu.value(7) == "Normal");
-    assert(menu.value(2) == "FSR 1");
-    assert(menu.value(5) == "16:9");
-    assert(menu.value(6) == "No");
+    assert(menu.rows() == 11 && menu.value(10) == "Normal" && menu.label(10) == "Shaders (al reiniciar)" && menu.value(9) == "1x (640×480)" && menu.value(7) == "No" && menu.label(7) == "Uso CPU/GPU/RAM" && menu.value(8) == "4x");
+    // 0.8.28: no FPS limit row; rows are FPS, quality, output, GPU queue, aspect, rumble, GPU clock...
+    assert(menu.value(6) == "Normal");
+    assert(menu.value(1) == "FSR 1");
+    assert(menu.value(4) == "16:9");
+    assert(menu.value(5) == "No");
     // Toggle aspect and rumble via menu
-    for (int i = 0; i < 5; ++i) menu.input(fb::extra_down);
+    for (int i = 0; i < 4; ++i) menu.input(fb::extra_down);
     assert(menu.input(fb::extra_accept));
-    assert(menu.value(5) == "4:3");
+    assert(menu.value(4) == "4:3");
     assert(fb_present_widescreen == 0);
     menu.input(fb::extra_down);
     assert(menu.input(fb::extra_accept));
-    assert(menu.value(6) == "Sí");
+    assert(menu.value(5) == "Sí");
     assert(fb::extra_options().rumble == true);
 
     // Trucos: Vida Normal -> x2 -> x3 -> x5 -> Infinita -> Normal; EXP/Oro cycle and persist.

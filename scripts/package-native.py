@@ -11,10 +11,10 @@ from common import ROOT, PRIVATE, checked_dol, digest, write_json
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", default="0.8.27")
+    parser.add_argument("--version", default="0.8.29")
     parser.add_argument("--capture-log", type=Path, default=PRIVATE / "captures/profile_3d_081/run.log")
     parser.add_argument("--prewarm-log", type=Path, default=PRIVATE / "validation-0.4.0/session2/capture.log")
-    parser.add_argument("--programs-list", type=Path, default=PRIVATE / "shader-lists/programs-base-0.8.27.list")
+    parser.add_argument("--programs-list", type=Path, default=PRIVATE / "shader-lists/programs-base-0.8.29.list")
     parser.add_argument("--estimated-progress", type=int, default=96)
     args = parser.parse_args()
     if not re.fullmatch(r"\d+\.\d+\.\d+", args.version):
@@ -160,6 +160,8 @@ def main():
             "0.8.15 replaces SDL's queue with a callback ring buffer (5 ms fade-out when it runs dry, silence until a 60 ms cushion, 5 ms fade-in; backlog over 150 ms drains at up to 6 % instead of being cleared) to remove pops during frame drops",
             "0.8.16 adds a disc file overlay (sdmc:/switch/lostkingdoms2/patch/files/<disc path> replaces that file through a patched in-memory FST; DISC_PATCH log lines) and a Spanish test patch: intro and stage 1 dialogue translated, and ten unused hiragana glyphs of the font page redrawn as a e i o u with acute accents, n with tilde, inverted ? and !, N with tilde and u with dieresis; checked on the host capture",
             "0.8.17 ships the full Spanish overlay: every rune.pdm text block except proper card, combo and attack names (places, items, regions, titles, Memory Card, menus, help, card and enemy descriptions, combos, skills) and the dialogue of every stage file (s01-s27, s40, s50-s69); stage records keep their size, rune.pdm's text section is rebuilt; built by scripts/lk2_spanish.py from private/translation/es/*.tsv",
+            "0.8.29 adds a fragment ubershader (Extra > Video > Shaders, applied at start, default Normal; ubershader.flag also enables it): uber_shader.inc, inserted into the direct.cpp copy, replaces the fast fragment source of every program without indirect texturing or a Z texture by one source per vertex interface whose TEV setup is uniform data (uGxUber[17]: stage count, alpha test, fog and constant-alpha flags, per-stage packed inputs/ops/swaps/konst); the GL program is shared by all Programs with that vertex program and each Program uploads its setup when it takes the program over. Console lists show vertex programs settle at 48 sources while fragment sources keep growing (47 to 58), so a new TEV setup no longer compiles. test-ubershader draws every listed program (98 distinct) with both shaders from identical random inputs: 0 pixels differ by more than 2/255; a corrupted setup fails 78 of 98. The base shader list adds the 0.8.24 console list (1397 entries). Extra > Video > Resolucion interna is labelled (al reiniciar)",
+            "0.8.28 removes the 30/60 FPS limit from Extra > Video (the presenter keeps a fixed 60 cap and ignores a saved fps_limit; the game paces itself at 30); the FPS pill shows the rate alone, green from 27.5, amber from 20",
             "0.8.27 adds internal resolution (Extra > Video > Resolucion interna 1x/2x/3x, applied at start, default 1x): efb_scale.inc allocates the EFB frame/strip targets s times larger and scales viewports and scissors while an EFB framebuffer is the draw target; reads of the EFB (ReadPixels, CopyTexSubImage2D, texture binds) resolve into native-size shadow targets first (linear colour, nearest depth) so copies, peeks and snapshots keep native coordinates, blits out of the EFB scale their source; the display copy samples the scaled colour into an s x XFB texture presented as before (FSR/quality uniforms scaled); patterned clears and range fog use native pixel coordinates; host soak at 2x: clean, frames complete, 1280x960 frame checked",
             "0.8.26 adds anisotropic filtering for mipmapped textures (Extra > Video > Filtro anisotropico, 1x-16x, default 4x, capped at GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT; part of the sampler cache key so it applies live) and redesigns the Extra menu: Roboto Regular/Medium atlas (Apache-2.0) with UTF-8 accents, rounded panels, six rows per page with a page indicator, value pills with arrows, a help line per option, button badges and an FPS pill colored by rate; previewed with tests/test_extra_overlay.cpp on Mesa",
             "0.8.25 decodes THP movie frames natively: THPVideoDecode at 0x80146328 (SDK marker parser, found by its FFD8/FFDB/FFC0/FFC4/FFDA compares) is wrapped by prepare_thp.py; thp_decoder.hpp is a baseline JPEG decoder with THP's unstuffed scan data, 4:2:0, AAN float IDCT with half-away rounding and GX I8 tiled output; host compare on act_logo.thp: simple frames differ in 96 of 460800 bytes by 1, detailed frames PSNR 52-58 dB (max 29 at a few samples), 2.9 ms per frame vs 22.6 ms for the recompiled SDK decoder; thp-guest.flag keeps the SDK code; also RAM in the overlay now counts heap in use (mallinfo) instead of the reserved heap",
@@ -225,6 +227,12 @@ def main():
 
     (release / "LEEME.txt").write_text(
         f"Lost Kingdoms II Switch Port {args.version} (GR2E52 USA rev0)\n\n"
+        "NOVEDADES EN 0.8.29:\n"
+        "- Extra > Video > Shaders: Ubershader evita los tirones al compilar shaders nuevos\n"
+        "  mientras juegas (algo mas de carga de GPU). Se aplica al reiniciar el juego.\n"
+        "- La lista de shaders precompilados incluye los vistos en consola.\n\n"
+        "NOVEDADES EN 0.8.28:\n"
+        "- Se quito la opcion Limite de FPS (el juego corre a 30).\n\n"
         "NOVEDADES EN 0.8.27:\n"
         "- Extra > Video > Resolucion interna: 2x o 3x dibuja el 3D mas nitido (mas carga de\n"
         "  GPU). Se aplica al reiniciar el juego. 1x es la resolucion original.\n\n"

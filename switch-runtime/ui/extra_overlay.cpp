@@ -193,10 +193,10 @@ void ExtraOverlay::render(const ExtraMenu& menu,float fps,int width,int height,b
     }
     if(extra_options().show_fps||menu.open()){
         // FPS pill, colored by how close it is to the limit; load line under it.
-        const float limit=float(extra_options().fps_limit);
-        const Color tone=fps>=std::min(limit,30.f)-2.5f?good:fps>=20?fair:bad;
+        // The game runs at 30: green near it, amber from 20, red below.
+        const Color tone=fps>=27.5f?good:fps>=20?fair:bad;
         char value[32];std::snprintf(value,sizeof value,"%.0f",fps);
-        char cap[24];std::snprintf(cap,sizeof cap,"FPS / %u",extra_options().fps_limit);
+        const char* cap="FPS";
         const float vx=left+30,vy=top+24,vw=g.measure(value,30,medium)+g.measure(cap,17,medium)+44;
         g.rounded(vx,vy,vw,46,23,{.03f,.04f,.06f,.80f});
         g.circle(vx+20,vy+23,6,tone);

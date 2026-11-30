@@ -448,6 +448,14 @@ constexpr char magic''')
                 text=once(text,'        if ((scale.words[0] | scale.words[1]) & 0x20000)\n            return "GX cylindrical coordinate wrapping is not implemented";',
                     '        if ((scale.words[0] | scale.words[1]) & 0x20000)\n            fb_gx_cylindrical_note();')
             if name=="direct.cpp":
+                # 0.8.29: fragment ubershader (Extra > Video > Shaders), see uber_shader.inc.
+                text=once(text,"#include <cstring>\n","#include <algorithm>\n#include <cstdlib>\n#include <cstring>\n#include <sstream>\n")
+                text=once(text,"DirectProgramResult plan_direct_program(",
+                    (ROOT/"full-runtime/uber_shader.inc").read_text(encoding="utf-8")+"\nDirectProgramResult plan_direct_program(")
+                text=once(text,"                                           wide_registers(state), p->z_texture, (batched_options & batched_zero_alpha) != 0, vertex_fog);\n",
+                    "                                           wide_registers(state), p->z_texture, (batched_options & batched_zero_alpha) != 0, vertex_fog);\n"
+                    "        if (fb_uber_enabled() && fb_uber_supported(*p)) p->fragment = fb_uber_fragment_source(*p);\n")
+                text=once(text,"namespace starlet::gx {",'extern "C" int fb_efb_scale;\nnamespace starlet::gx {')
                 text=once(text,"namespace starlet::gx {",(ROOT/"full-runtime/range_bias_note.inc").read_text(encoding="utf-8")+"namespace starlet::gx {")
                 text=once(text,message,
                     "            fb_gx_range_bias_note(unsigned(d.sampler.wrap_s), unsigned(d.sampler.wrap_t), scale.s, scale.t,\n"
@@ -529,6 +537,25 @@ constexpr char magic''')
                 "for (const auto& p : programs) if (p->name) fb_shared_programs::release(p->name, p.get());")
             text=once(text,"retiring.push_back([retired] { if (retired->name) glDeleteProgram(retired->name); });",
                 "retiring.push_back([retired] { if (retired->name) fb_shared_programs::release(retired->name, retired.get()); });")
+            # 0.8.29: fragment ubershader (uber_shader.inc). A GL program built from an ubershader
+            # source is shared by every Program with that vertex program; each Program keeps its TEV
+            # setup (uGxUber) and uploads it whenever it takes the GL program over.
+            text=once(text,"namespace starlet::gx {","namespace starlet { namespace gx { struct DirectProgram; void fb_uber_config(const DirectProgram&, std::int32_t*); } }\nnamespace starlet::gx {")
+            text=once(text,"        Cached<std::array<std::uint32_t, 1>> z_bias;\n",
+                "        Cached<std::array<std::uint32_t, 1>> z_bias;\n"
+                "        // 0.8.29 ubershader: uGxUber (-1 in specialised programs), this Program's TEV setup.\n"
+                "        GLint uber_location = -1; std::array<std::int32_t, 68> uber{}; bool uber_set = false;\n")
+            text=once(text,"            clear(fog_center); clear(fog_table); clear(z_bias);\n",
+                "            clear(fog_center); clear(fog_table); clear(z_bias);\n            uber_set = false;\n")
+            text=once(text,'        p.z_bias.location = location("uGxZBias");\n',
+                '        p.z_bias.location = location("uGxZBias");\n'
+                '        p.uber_location = location("uGxUber[0]"); p.uber_set = false;\n'
+                '        if (p.uber_location >= 0) fb_uber_config(*p.plan, p.uber.data());\n')
+            text=once(text,"                if (fb_shared_programs::take_ownership(r.program->name, r.program)) r.program->forget_uniforms();\n",
+                "                if (fb_shared_programs::take_ownership(r.program->name, r.program)) r.program->forget_uniforms();\n"
+                "                if (r.program->uber_location >= 0 && !r.program->uber_set) {\n"
+                "                    glUniform4iv(r.program->uber_location, 17, r.program->uber.data()); r.program->uber_set = true;\n"
+                "                }\n")
         data=text.encode("utf-8");target=out/name
         if not target.exists() or target.read_bytes()!=data:target.write_bytes(data)
         records.append({"source":relative,"source_sha256":hashlib.sha256(original).hexdigest(),"adapted_sha256":hashlib.sha256(data).hexdigest()})

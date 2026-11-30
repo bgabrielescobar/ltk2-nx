@@ -189,3 +189,13 @@ add_executable(test-extra-options "${FB_ROOT}/tests/test_extra_options.cpp" extr
 target_include_directories(test-extra-options PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(test-extra-options PRIVATE -UNDEBUG -Wall -Wextra -Werror)
 add_test(NAME extra-options COMMAND test-extra-options)
+
+# Host tool: distinct shader sources of a program list (ubershader coverage).
+add_executable(shader-census "${FB_ROOT}/tests/shader_census.cpp")
+target_link_libraries(shader-census PRIVATE starlet_gx_gles "${FB_EGL}")
+
+# 0.8.29: the fragment ubershader against every listed program's specialised shader.
+add_executable(test-ubershader "${FB_ROOT}/tests/test_ubershader.cpp")
+target_compile_options(test-ubershader PRIVATE -UNDEBUG)
+target_link_libraries(test-ubershader PRIVATE starlet_gx_gles "${FB_EGL}" "${FB_GLES}")
+add_test(NAME ubershader COMMAND test-ubershader "${FB_ROOT}/private/shader-lists/console-0.8.24.list" "${FB_ROOT}/private/shader-lists/programs-base-0.8.28.list")

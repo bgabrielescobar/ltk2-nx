@@ -6,10 +6,11 @@
 namespace fb {
 struct ExtraOptions {
     bool show_fps = true;
+    bool ubershader = false; // fragment ubershader: no TEV shader compiles while playing, applied at start (0.8.29)
     unsigned internal_scale = 1; // EFB scale 1-3, applied at start (0.8.27)
     unsigned anisotropy = 4; // 1, 2, 4, 8, 16: mipmapped textures (0.8.26)
     bool show_stats = false; // CPU per core, GPU and RAM under the FPS (0.8.24)
-    unsigned fps_limit = 60;
+    unsigned fps_limit = 60; // presenter cap; not a menu option since 0.8.28 (the game runs at 30)
     unsigned quality = 0; // 0 crisp, 1 smooth, 2 sharpened, 3 FSR 1 (EASU+RCAS)
     unsigned output_height = 720;
     unsigned gpu_frames = 1; // 1 low-latency, 2 overlapping CPU/GPU pipeline
