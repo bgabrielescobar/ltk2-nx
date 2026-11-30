@@ -27,6 +27,8 @@
 namespace dkgl {
 
 void log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+// Last operations (dumped to the log when the GPU queue faults).
+void trace(const char* what, int64_t a = 0, int64_t b = 0, int64_t c = 0, int64_t d = 0);
 
 // ---------- memory ----------
 struct Alloc {

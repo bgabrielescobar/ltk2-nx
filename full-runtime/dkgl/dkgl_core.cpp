@@ -68,8 +68,26 @@ void add_command_memory(void*, DkCmdBuf cmd, size_t min) {
     dkCmdBufAddMemory(cmd, g.chunks.back().mem, 0, kCmdChunk);
 }
 
+struct TraceEntry { const char* what; int64_t a, b, c, d; uint64_t seq; };
+std::array<TraceEntry, 64> trace_ring{};
+unsigned trace_at = 0;
+
+void dump_trace() {
+    log("dkgl: last operations (oldest first):\n");
+    for (unsigned i = 0; i < trace_ring.size(); ++i) {
+        const auto& t = trace_ring[(trace_at + i) % trace_ring.size()];
+        if (t.what) log("  #%llu %s %lld %lld %lld %lld\n", (unsigned long long)t.seq, t.what, (long long)t.a, (long long)t.b, (long long)t.c, (long long)t.d);
+    }
+    std::fflush(stderr);
+}
+
 void debug_callback(void*, const char* context, DkResult result, const char* message) {
-    log("dkgl: deko3d %s result=%d %s\n", context ? context : "", int(result), message ? message : "");
+    static unsigned reported = 0;
+    if (reported++ < 32) {
+        log("dkgl: deko3d %s result=%d %s\n", context ? context : "", int(result), message ? message : "");
+        if (reported == 1) dump_trace();
+        std::fflush(stderr);
+    }
 }
 
 void process_releases() {
@@ -111,6 +129,11 @@ bool create_device() {
     return true;
 }
 } // namespace
+
+void trace(const char* what, int64_t a, int64_t b, int64_t c, int64_t d) {
+    trace_ring[trace_at] = {what, a, b, c, d, recording_seq()};
+    trace_at = (trace_at + 1) % trace_ring.size();
+}
 
 void log(const char* fmt, ...) {
     va_list a;
@@ -190,6 +213,17 @@ bool done(uint64_t seq) {
 
 uint64_t flush() {
     const uint64_t seq = recording_seq();
+    // A GPU fault leaves the queue in an error state and the next submission aborts the program
+    // (0.8.32 crash reports: DkResult_Fail at a flush): log what was drawn before it.
+    if (dkQueueIsInErrorState(g.queue)) {
+        static bool reported = false;
+        if (!reported) {
+            reported = true;
+            log("dkgl: GPU queue fault detected before submission %llu (completed %llu)\n", (unsigned long long)seq, (unsigned long long)g.completed);
+            dump_trace();
+        }
+    }
+    trace("flush", int64_t(seq));
     DkCmdList list = dkCmdBufFinishList(g.cmd);
     dkQueueSubmitCommands(g.queue, list);
     DkFence fence{};
@@ -387,7 +421,8 @@ void present() {
     DkImageRect r = {0, 0, 0, c.back_width, c.back_height, 1};
     dkCmdBufBarrier(g.cmd, DkBarrier_Fragments, 0);
     // With the lower-left origin row 0 is GL's bottom row; the swapchain shows row 0 at the top.
-    dkCmdBufBlitImage(g.cmd, &src, &r, &dst, &r, DkBlitFlag_FlipY | DkBlitFlag_FilterNearest | DkBlitFlag_ModeBlit, 0);
+    // 0.8.32 console: with the lower-left origin no flip is needed either.
+    dkCmdBufBlitImage(g.cmd, &src, &r, &dst, &r, DkBlitFlag_FilterNearest | DkBlitFlag_ModeBlit, 0);
     dkCmdBufBarrier(g.cmd, DkBarrier_Fragments, 0);
     flush();
     dkQueuePresentImage(g.queue, g.swapchain, slot);

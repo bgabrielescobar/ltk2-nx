@@ -122,6 +122,7 @@ void bind_target() {
                               (depth && depth->levels) ? &dv : nullptr);
     emitted.target_w = color ? std::max(1u, color->width >> level) : depth ? depth->width : 1;
     emitted.target_h = color ? std::max(1u, color->height >> level) : depth ? depth->height : 1;
+    trace("target", c.draw_fb, color ? color->width : 0, color ? color->height : 0, depth ? int64_t(depth->width) << 16 | depth->height : 0);
     c.bound_target_fb = c.draw_fb;
     c.bound_target_generation = generation;
     emitted.scissor[0] = -1;
@@ -384,7 +385,7 @@ void glClear(GLbitfield mask) {
 }
 
 void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
-    if (count > 0 && prepare_draw()) dkCmdBufDraw(cmd(), primitive(mode), uint32_t(count), 1, uint32_t(first), 0);
+    if (count > 0 && prepare_draw()) { trace("draw", ctx().current_program, mode, first, count); dkCmdBufDraw(cmd(), primitive(mode), uint32_t(count), 1, uint32_t(first), 0); }
 }
 void glDrawArraysInstanced(GLenum mode, GLint first, GLsizei count, GLsizei instances) {
     if (count > 0 && instances > 0 && prepare_draw()) dkCmdBufDraw(cmd(), primitive(mode), uint32_t(count), uint32_t(instances), uint32_t(first), 0);
@@ -393,6 +394,7 @@ static void draw_indexed(GLenum mode, GLsizei count, GLenum type, const void* in
     if (count <= 0 || instances <= 0 || !prepare_draw()) return;
     uint32_t first = 0;
     if (!index_buffer(type, indices, first)) return;
+    trace("draw_indexed", ctx().current_program, int64_t(first) << 32 | uint32_t(count), instances, base_vertex);
     dkCmdBufDrawIndexed(cmd(), primitive(mode), uint32_t(count), uint32_t(instances), first, base_vertex, 0);
 }
 void glDrawElements(GLenum mode, GLsizei count, GLenum type, const void* indices) { draw_indexed(mode, count, type, indices, 1, 0); }
@@ -425,6 +427,7 @@ void glBlitFramebuffer(GLint sx0, GLint sy0, GLint sx1, GLint sy1, GLint dx0, GL
         DkImageView sv = view_of(*a, al), dv = view_of(*b, bl);
         dkCmdBufBlitImage(cmd(), &sv, &s, &dv, &d, flags, 0);
     };
+    trace("blit", c.read_fb, c.draw_fb, int64_t(s.width) << 16 | s.height, int64_t(d.width) << 16 | d.height);
     if (mask & GL_COLOR_BUFFER_BIT) blit(src_color, src_level, dst_color, dst_level);
     if (mask & GL_DEPTH_BUFFER_BIT) {
         static unsigned warned = 0;
@@ -447,6 +450,7 @@ void glCopyTexSubImage2D(GLenum, GLint level, GLint xo, GLint yo, GLint x, GLint
     const DkImageRect s = {uint32_t(x), uint32_t(y), 0, uint32_t(w), uint32_t(h), 1};
     const DkImageRect d = {uint32_t(xo), uint32_t(yo), 0, uint32_t(w), uint32_t(h), 1};
     dkCmdBufBarrier(cmd(), DkBarrier_Fragments, 0);
+    trace("copytex", src->width, dst->width, int64_t(w) << 16 | h, level);
     dkCmdBufCopyImage(cmd(), &sv, &s, &dv, &d, 0);
     dkCmdBufBarrier(cmd(), DkBarrier_Primitives, DkInvalidateFlags_Image | DkInvalidateFlags_L2Cache);
 }
@@ -461,6 +465,7 @@ void glReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, GLenum 
     DkImageView sv = view_of(*src, level);
     const DkImageRect r = {uint32_t(std::max(0, x)), uint32_t(std::max(0, y)), 0, uint32_t(w), uint32_t(h), 1};
     dkCmdBufBarrier(cmd(), DkBarrier_Fragments, 0);
+    trace("readpixels", x, y, w, h);
     const uint32_t bytes = uint32_t(w) * uint32_t(h) * 4;
     if (Buffer* pack = c.pack_buffer ? buffer(c.pack_buffer) : nullptr) {
         // Asynchronous readback into a pack buffer: glMapBufferRange waits for this submission.
