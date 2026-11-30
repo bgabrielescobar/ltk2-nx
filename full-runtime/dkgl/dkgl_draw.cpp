@@ -93,6 +93,38 @@ struct Emitted {
     uint32_t target_w = 0, target_h = 0;
 } emitted;
 
+// Fixed-function state as plain integers (no padding), compared before re-binding: the renderer
+// sets blend/depth/cull and glUseProgram around almost every draw, mostly to the same values.
+struct FixedKey {
+    uint32_t cull, cull_face, front_face, blend, color_mask, blend_eq_rgb, blend_eq_a,
+        blend_src_rgb, blend_dst_rgb, blend_src_a, blend_dst_a, depth_test, depth_mask, depth_func;
+    bool operator==(const FixedKey& o) const { return std::memcmp(this, &o, sizeof *this) == 0; }
+};
+struct EmittedFixed {
+    uint64_t epoch = 0;
+    FixedKey key{};
+} emitted_fixed;
+
+// Last vertex input state bound in the current submission.
+struct EmittedVertex {
+    uint64_t epoch = 0;
+    unsigned count = 0, slots = 0;
+    std::array<DkVtxAttribState, 16> attribs{};
+    std::array<DkVtxBufferState, 16> states{};
+    std::array<DkBufExtents, 16> extents{};
+    // Constant (disabled-array) values last uploaded, reused while unchanged.
+    std::array<uint8_t, 256> constants{};
+    DkGpuAddr constants_gpu = 0;
+    // Index buffer.
+    DkGpuAddr index_addr = 0;
+    uint32_t index_format = ~0u;
+    void sync() {
+        if (epoch == bind_epoch) return;
+        *this = EmittedVertex{};
+        epoch = bind_epoch;
+    }
+} emitted_vertex;
+
 Texture* dummy_texture() {
     static std::unique_ptr<Texture> t;
     if (!t) {
@@ -140,6 +172,7 @@ void bind_target() {
     c.bound_target_fb = c.draw_fb;
     c.bound_target_generation = generation;
     emitted.scissor[0] = -1;
+    emitted_fixed.epoch = 0; // fixed state re-emitted after a target switch (as before)
     c.state_dirty = true;
 }
 
@@ -164,6 +197,15 @@ void emit_viewport_scissor(bool force_full_scissor) {
 void emit_fixed_state() {
     auto& c = ctx();
     if (!c.state_dirty) return;
+    c.state_dirty = false;
+    const uint32_t mask = (c.color_mask[0] ? DkColorMask_R : 0) | (c.color_mask[1] ? DkColorMask_G : 0) |
+                          (c.color_mask[2] ? DkColorMask_B : 0) | (c.color_mask[3] ? DkColorMask_A : 0);
+    const FixedKey k = {uint32_t(c.cull), c.cull_face, c.front_face, uint32_t(c.blend), mask, c.blend_eq_rgb, c.blend_eq_a,
+                        c.blend_src_rgb, c.blend_dst_rgb, c.blend_src_a, c.blend_dst_a, uint32_t(c.depth_test),
+                        uint32_t(c.depth_mask), c.depth_func};
+    if (emitted_fixed.epoch == bind_epoch && emitted_fixed.key == k) return;
+    emitted_fixed.epoch = bind_epoch;
+    emitted_fixed.key = k;
     DkRasterizerState rs;
     dkRasterizerStateDefaults(&rs);
     rs.cullMode = !c.cull ? DkFace_None : c.cull_face == GL_FRONT ? DkFace_Front : c.cull_face == GL_BACK ? DkFace_Back : DkFace_FrontAndBack;
@@ -176,8 +218,7 @@ void emit_fixed_state() {
     dkCmdBufBindColorState(cmd(), &cs);
     DkColorWriteState cw;
     dkColorWriteStateDefaults(&cw);
-    dkColorWriteStateSetMask(&cw, 0, (c.color_mask[0] ? DkColorMask_R : 0) | (c.color_mask[1] ? DkColorMask_G : 0) |
-                                         (c.color_mask[2] ? DkColorMask_B : 0) | (c.color_mask[3] ? DkColorMask_A : 0));
+    dkColorWriteStateSetMask(&cw, 0, mask);
     dkCmdBufBindColorWriteState(cmd(), &cw);
     DkBlendState bs;
     dkBlendStateDefaults(&bs);
@@ -190,7 +231,6 @@ void emit_fixed_state() {
     ds.depthWriteEnable = c.depth_test && c.depth_mask;
     ds.depthCompareOp = compare(c.depth_func);
     dkCmdBufBindDepthStencilState(cmd(), &ds);
-    c.state_dirty = false;
 }
 
 bool emit_program(Program& pr) {
@@ -297,11 +337,14 @@ void emit_vertex_input(Program& pr) {
     std::array<int, 16> slot_of_binding;
     slot_of_binding.fill(-1);
     unsigned slots = 0, count = 0;
-    // Constant (disabled-array) values: one stride-0 buffer, 16 bytes per location.
+    uint32_t used = 0;
+    // Constant (disabled-array) values: one stride-0 buffer, 16 bytes per location. Built on the
+    // stack and uploaded only when different from the last upload of this submission.
     int constant_slot = -1;
-    Alloc constants;
+    alignas(16) std::array<uint8_t, 256> constants{};
     for (const auto& [loc, kind] : pr.vertex->attributes) {
         if (loc < 0 || loc >= 16) continue;
+        used |= 1u << loc;
         count = std::max(count, unsigned(loc) + 1);
         const VertexAttrib& a = v.attribs[loc];
         Buffer* b = a.enabled && a.binding < 16 ? buffer(v.bindings[a.binding].buffer) : nullptr;
@@ -311,8 +354,10 @@ void emit_vertex_input(Program& pr) {
             if (slot < 0) {
                 slot = int(slots++);
                 const auto& vb = v.bindings[a.binding];
-                extents[slot] = {b->memory.gpu + DkGpuAddr(vb.offset), b->size > uint32_t(vb.offset) ? b->size - uint32_t(vb.offset) : 0};
-                states[slot] = {uint32_t(vb.stride), vb.divisor};
+                extents[slot].addr = b->memory.gpu + DkGpuAddr(vb.offset);
+                extents[slot].size = b->size > uint32_t(vb.offset) ? b->size - uint32_t(vb.offset) : 0;
+                states[slot].stride = uint32_t(vb.stride);
+                states[slot].divisor = vb.divisor;
             }
             attribs[loc] = {};
             attribs[loc].bufferId = uint32_t(slot);
@@ -321,18 +366,11 @@ void emit_vertex_input(Program& pr) {
             attribs[loc].type = type;
             continue;
         }
-        if (constant_slot < 0) {
-            constants = transient(16 * 16, 16);
-            if (!constants) return;
-            std::memset(constants.cpu, 0, 256);
-            constant_slot = int(slots++);
-            extents[constant_slot] = {constants.gpu, 256};
-            states[constant_slot] = {0, 0};
-        }
+        if (constant_slot < 0) constant_slot = int(slots++);
         const auto& g = c.generic[loc];
         const bool integer = kind[0] == 'i' || kind[0] == 'u';
-        auto* dst = static_cast<uint8_t*>(constants.cpu) + loc * 16;
-        if (integer) std::memcpy(dst, g.integer ? static_cast<const void*>(g.u) : static_cast<const void*>(g.u), 16);
+        uint8_t* dst = constants.data() + loc * 16;
+        if (integer) std::memcpy(dst, g.u, 16);
         else std::memcpy(dst, g.f, 16);
         attribs[loc] = {};
         attribs[loc].bufferId = uint32_t(constant_slot);
@@ -344,18 +382,44 @@ void emit_vertex_input(Program& pr) {
     // illegal value and the GPU rejects the command list (console: "GPU rejected command list" in
     // gameplay, whose vertex shaders read sparse locations). They become fixed (constant) attributes.
     for (unsigned loc = 0; loc < count; ++loc) {
-        bool used = false;
-        for (const auto& [l, k] : pr.vertex->attributes) used = used || l == int(loc);
-        if (used) continue;
+        if (used & (1u << loc)) continue;
         attribs[loc] = {};
         attribs[loc].isFixed = 1;
         attribs[loc].size = DkVtxAttribSize_4x32;
         attribs[loc].type = DkVtxAttribType_Float;
     }
-    if (count) dkCmdBufBindVtxAttribState(cmd(), attribs.data(), count);
+    auto& e = emitted_vertex;
+    e.sync();
+    if (constant_slot >= 0) {
+        if (!e.constants_gpu || std::memcmp(e.constants.data(), constants.data(), constants.size())) {
+            Alloc a = transient(256, 16);
+            if (!a) return;
+            std::memcpy(a.cpu, constants.data(), constants.size());
+            e.constants = constants;
+            e.constants_gpu = a.gpu;
+        }
+        extents[constant_slot].addr = e.constants_gpu;
+        extents[constant_slot].size = 256;
+        states[constant_slot].stride = 0;
+        states[constant_slot].divisor = 0;
+    }
+    // Re-bind only what changed since the last draw of this submission (2026-11-30 console: the
+    // GL thread was the bottleneck; the renderer's draws mostly share their vertex layout).
+    if (count && (count != e.count || std::memcmp(attribs.data(), e.attribs.data(), count * sizeof(DkVtxAttribState)))) {
+        dkCmdBufBindVtxAttribState(cmd(), attribs.data(), count);
+        e.count = count;
+        std::memcpy(e.attribs.data(), attribs.data(), count * sizeof(DkVtxAttribState));
+    }
     if (slots) {
-        dkCmdBufBindVtxBufferState(cmd(), states.data(), slots);
-        dkCmdBufBindVtxBuffers(cmd(), 0, extents.data(), slots);
+        bool same_states = slots == e.slots, same_extents = slots == e.slots;
+        for (unsigned i = 0; i < slots && (same_states || same_extents); ++i) {
+            same_states = same_states && states[i].stride == e.states[i].stride && states[i].divisor == e.states[i].divisor;
+            same_extents = same_extents && extents[i].addr == e.extents[i].addr && extents[i].size == e.extents[i].size;
+        }
+        if (!same_states) dkCmdBufBindVtxBufferState(cmd(), states.data(), slots);
+        if (!same_extents) dkCmdBufBindVtxBuffers(cmd(), 0, extents.data(), slots);
+        e.slots = slots;
+        for (unsigned i = 0; i < slots; ++i) { e.states[i] = states[i]; e.extents[i] = extents[i]; }
     }
 }
 
@@ -378,7 +442,13 @@ bool index_buffer(GLenum type, const void* indices, uint32_t& first) {
     if (!b || !b->memory) { log("dkgl: indexed draw without an element buffer\n"); return false; }
     const DkIdxFormat f = type == GL_UNSIGNED_INT ? DkIdxFormat_Uint32 : type == GL_UNSIGNED_SHORT ? DkIdxFormat_Uint16 : DkIdxFormat_Uint8;
     const uint32_t bytes = type == GL_UNSIGNED_INT ? 4 : type == GL_UNSIGNED_SHORT ? 2 : 1;
-    dkCmdBufBindIdxBuffer(cmd(), f, b->memory.gpu);
+    auto& e = emitted_vertex;
+    e.sync();
+    if (e.index_addr != b->memory.gpu || e.index_format != uint32_t(f)) {
+        dkCmdBufBindIdxBuffer(cmd(), f, b->memory.gpu);
+        e.index_addr = b->memory.gpu;
+        e.index_format = uint32_t(f);
+    }
     first = uint32_t(reinterpret_cast<uintptr_t>(indices) / bytes);
     return true;
 }

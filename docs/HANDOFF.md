@@ -139,3 +139,14 @@ So dkgl spends more CPU per draw. The GL worker is the bottleneck in heavy areas
 - cache the vertex input state (`emit_vertex_input` rebuilds and binds attributes and buffers on every draw);
 - skip `emit_fixed_state` after `glUseProgram`, which sets `state_dirty` unnecessarily;
 - move the loose uniforms to a single per-draw push (`dkCmdBufPushConstants`).
+
+## 0.8.34 (deko3d build, built, not yet uploaded: the console's MTP did not expose the SD)
+
+Builds on 0.8.33 (also untested on the console). Fewer CPU instructions per draw on the GL thread:
+- `emit_fixed_state` compares a `FixedKey` with the last state bound in the submission. `glUseProgram`/`glEnable` no longer re-bind the five states. A render-target switch still forces them.
+- `emit_vertex_input` builds the arrays on the stack. It re-binds attributes, buffer states and extents only when they change. Constant attributes reuse their transient upload while unchanged. The O(n²) "used" loop is now a bitmask.
+- The index buffer is bound only when its address or format changes.
+- All caches reset on each flush (`bind_epoch`), as `Bound` already did.
+- Links **`deko3d` release** instead of `deko3dd`, which validated every call. Link `deko3dd` again for diagnostics.
+
+To check on the console: deko3d build, `DKGL_PERF` and PERF in heavy areas. Compare `cpu0`, GX `busy_ms` and `draw_api_ms` with the table above (Mesa: ~40 %, ~600 ms, 317). Watch for visual regressions (states or vertex layout not re-bound). If something breaks, first test with `emitted_fixed`/`emitted_vertex` disabled.
