@@ -544,8 +544,8 @@ static void runtime_main(void*) {
         padInitialize(&pads[3], HidNpadIdType_No4);
         for (int i = 0; i < 4; ++i) padUpdate(&pads[i]);
         fb_si_rumble_callback = apply_rumble;
-        gcrt::log("Lost Kingdoms II native port 0.8.22\n");
-        gcrt::log("BUILD inline_guest_access=1 gx_wake_on_wait=1 pc_sampler=2 shader_list_merge=1 exit_hold_ms=1500 deferred_efb=1 log_buffered=1 cheats=1 range_bias=approximate audio_drc=2pct audio_ring=fade5ms_resume60ms_drain6pct gpu_boost_option=1 skip_rejected=1 cylindrical=approximate shared_programs=1 program_limit=4096 disc_patch=1 language_option=1 texture_stats=1 async_shaders=1 async_validate=1 efb_snapshots=1 prewarm_duplicates=0 efb_margin=64x2 log_flush_thread=1 log_line_flush=0 profiler=opt-in\n");
+        gcrt::log("Lost Kingdoms II native port 0.8.23\n");
+        gcrt::log("BUILD inline_guest_access=1 gx_wake_on_wait=1 pc_sampler=2 shader_list_merge=1 exit_hold_ms=1500 deferred_efb=1 log_buffered=1 cheats=1 range_bias=approximate audio_drc=2pct audio_ring=fade5ms_resume60ms_drain6pct gpu_boost_option=1 skip_rejected=1 cylindrical=approximate shared_programs=1 program_limit=4096 disc_patch=1 language_option=1 texture_stats=1 async_shaders=opt-in efb_snapshots=1 prewarm_duplicates=0 efb_margin=64x2 log_flush_thread=1 log_line_flush=0 profiler=opt-in\n");
         gcrt::log("LOG_ARCHIVE previous=%s error=%d append=%d\n",archive.path.c_str(),archive.error,archive.error!=0);
     }
     const auto applet_type = appletGetAppletType();
@@ -591,10 +591,12 @@ static void runtime_main(void*) {
         const auto merge=merge_program_lists("sdmc:/switch/lostkingdoms2/shader-cache/programs-base.list","sdmc:/switch/lostkingdoms2/shader-cache/programs.list");
         gcrt::log("SHADER_LIST base=%zu user_before=%zu appended=%zu error=%d\n",merge.base,merge.user,merge.appended,merge.error);
     }
-    // 0.8.21: shaders compile on builder threads (cores 1-2, low priority) while the game runs;
-    // the listed ones build there too, so boot no longer waits for them. sync-shaders.flag restores
-    // the 0.8.20 behaviour (list linked before boot, new programs linked in the frame).
-    const bool async_shaders=binary_formats<=0&&std::getenv("FB_SHADER_CACHE")&&access("sdmc:/switch/lostkingdoms2/sync-shaders.flag",F_OK)!=0;
+    // 0.8.21 compiled shaders on builder threads in a second EGL context. The 0.8.22 console log
+    // shows Switch Mesa does not share program objects between those contexts: a builder program
+    // with 3 uniform blocks is a different program (0 blocks) under the same name on the GL thread,
+    // so draws ran with wrong programs (crash in the intro movie, hang at the title). 0.8.23 links
+    // synchronously again; async-shaders.flag keeps the experiment for other drivers only.
+    const bool async_shaders=binary_formats<=0&&std::getenv("FB_SHADER_CACHE")&&access("sdmc:/switch/lostkingdoms2/async-shaders.flag",F_OK)==0;
     if(async_shaders){
         setenv("FB_ASYNC_SHADERS","1",1);
         if(access("sdmc:/switch/lostkingdoms2/no-shader-prewarm.flag",F_OK)!=0)setenv("FB_SHADER_LIST","sdmc:/switch/lostkingdoms2/shader-cache/programs.list",1);
@@ -606,7 +608,7 @@ static void runtime_main(void*) {
     gcrt::log("GPU frames_in_flight=%u\n",queued_frames);
     if(async_shaders){
         const auto b=renderer->gpu.program_builder();
-        gcrt::log("SHADER_ASYNC running=%d list=%d (sync-shaders.flag disables)\n",b.running,std::getenv("FB_SHADER_LIST")!=nullptr);
+        gcrt::log("SHADER_ASYNC running=%d list=%d (async-shaders.flag experiment)\n",b.running,std::getenv("FB_SHADER_LIST")!=nullptr);
     }else if(binary_formats<=0&&std::getenv("FB_SHADER_CACHE")&&access("sdmc:/switch/lostkingdoms2/no-shader-prewarm.flag",F_OK)!=0){
         const auto warm=fb::prewarm_program_list("sdmc:/switch/lostkingdoms2/shader-cache/programs.list",25000.0,2048);
         gcrt::log("SHADER_PREWARM listed=%zu built=%zu unusable=%zu failed=%zu duplicates=%zu over_budget=%zu ms=%.0f\n",

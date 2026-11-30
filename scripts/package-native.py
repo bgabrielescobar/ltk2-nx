@@ -11,10 +11,10 @@ from common import ROOT, PRIVATE, checked_dol, digest, write_json
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", default="0.8.22")
+    parser.add_argument("--version", default="0.8.23")
     parser.add_argument("--capture-log", type=Path, default=PRIVATE / "captures/profile_3d_081/run.log")
     parser.add_argument("--prewarm-log", type=Path, default=PRIVATE / "validation-0.4.0/session2/capture.log")
-    parser.add_argument("--programs-list", type=Path, default=PRIVATE / "shader-lists/programs-base-0.8.22.list")
+    parser.add_argument("--programs-list", type=Path, default=PRIVATE / "shader-lists/programs-base-0.8.23.list")
     parser.add_argument("--estimated-progress", type=int, default=96)
     args = parser.parse_args()
     if not re.fullmatch(r"\d+\.\d+\.\d+", args.version):
@@ -159,6 +159,7 @@ def main():
             "0.8.15 replaces SDL's queue with a callback ring buffer (5 ms fade-out when it runs dry, silence until a 60 ms cushion, 5 ms fade-in; backlog over 150 ms drains at up to 6 % instead of being cleared) to remove pops during frame drops",
             "0.8.16 adds a disc file overlay (sdmc:/switch/lostkingdoms2/patch/files/<disc path> replaces that file through a patched in-memory FST; DISC_PATCH log lines) and a Spanish test patch: intro and stage 1 dialogue translated, and ten unused hiragana glyphs of the font page redrawn as a e i o u with acute accents, n with tilde, inverted ? and !, N with tilde and u with dieresis; checked on the host capture",
             "0.8.17 ships the full Spanish overlay: every rune.pdm text block except proper card, combo and attack names (places, items, regions, titles, Memory Card, menus, help, card and enemy descriptions, combos, skills) and the dialogue of every stage file (s01-s27, s40, s50-s69); stage records keep their size, rune.pdm's text section is rebuilt; built by scripts/lk2_spanish.py from private/translation/es/*.tsv",
+            "0.8.23 links shaders synchronously again by default: the 0.8.22 console log shows the builder's EGL context does not share program objects with the renderer's on Switch Mesa (SHADER_ASYNC_INVALID: builder program with 3 uniform blocks, same name on the GL thread = another program with 0), so pooled names were other programs (intro movie crash, title hang); the builder path stays behind async-shaders.flag for drivers that share",
             "0.8.22 fixes the 0.8.21 black screen (console log: two builder programs reached the GL thread without the GXTransform uniform block, the renderer rejected them and skipped their draws for the rest of the session): fb_program_pool_take checks a builder program in the taking context (glIsProgram, link status, uniform blocks, GXTransform) and drops an unusable one, so the GL thread links its own copy; SHADER_ASYNC_INVALID lines record both contexts' view and SHADER_ASYNC counts invalid=",
             "0.8.21 compiles shaders asynchronously without program binaries: Starlet's GlesProgramBuilder threads (own EGL contexts in the renderer's share group, cores 1-2, priority 0x3b) link new and listed programs and hand the program object to program_pool.cpp; draws of a program still compiling are skipped for those frames (PERF unready=) and the GL thread never links an unready program; boot no longer links the list first; SHADER_ASYNC log line; sync-shaders.flag restores 0.8.20; host soak without a list: 1004 skipped draws while compiling, 20 ms of GL-thread link in 140 s, frames complete",
             "0.8.20 adds TEX_PERF (texture_stats.inc via prepare_gx.py): CPU decode time per GX format on the GX thread and GL upload time; host soak (140 s, stage 1 combat): 788 decodes, 237.5 ms decode (i8 135 ms, cmpr 93 ms) and 94 ms upload, so GPU texture decoding is not expected to remove the remaining load dips; console numbers pending",
@@ -219,6 +220,9 @@ def main():
 
     (release / "LEEME.txt").write_text(
         f"Lost Kingdoms II Switch Port {args.version} (GR2E52 USA rev0)\n\n"
+        "NOVEDADES EN 0.8.23:\n"
+        "- Vuelve el metodo de shaders de 0.8.20 (estable). El hilo secundario de 0.8.21/0.8.22\n"
+        "  no funciona con el driver de Switch: cerraba la cinematica y bloqueaba el titulo.\n\n"
         "NOVEDADES EN 0.8.22:\n"
         "- Arreglada la pantalla negra de 0.8.21: un shader del hilo secundario que llega\n"
         "  incompleto se descarta y se compila de nuevo en vez de dejar de dibujar.\n\n"
