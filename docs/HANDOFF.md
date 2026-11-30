@@ -78,3 +78,4 @@ The user writes in Spanish: answer in Spanish, briefly.
   3. Commands recorded inside `cbAddMem` or barriers at chunk boundaries.
   4. `glReadPixels`/`glFenceSync` → `flush()` called during recording (EFB peeks).
 - Use the debug build (`deko3dd`): it logs `dkgl: deko3d <function> ...` and the trace.
+- Commit after 98083ac: unread vertex attribute locations are now fixed attributes with a valid format. Zeroed entries with size 0 are illegal values; this is the main suspect for "GPU rejected command list". It's on the console, **untested**. If it still fails, go to hypothesis 1 (command memory).

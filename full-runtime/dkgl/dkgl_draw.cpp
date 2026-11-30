@@ -315,7 +315,18 @@ void emit_vertex_input(Program& pr) {
         attribs[loc].size = DkVtxAttribSize_4x32;
         attribs[loc].type = integer ? (kind[0] == 'i' ? DkVtxAttribType_Sint : DkVtxAttribType_Uint) : DkVtxAttribType_Float;
     }
-    // Locations the shader does not read point at slot 0 offset 0 (never fetched).
+    // Locations the shader does not read still need a legal format: a zeroed entry (size 0) is an
+    // illegal value and the GPU rejects the command list (console: "GPU rejected command list" in
+    // gameplay, whose vertex shaders read sparse locations). They become fixed (constant) attributes.
+    for (unsigned loc = 0; loc < count; ++loc) {
+        bool used = false;
+        for (const auto& [l, k] : pr.vertex->attributes) used = used || l == int(loc);
+        if (used) continue;
+        attribs[loc] = {};
+        attribs[loc].isFixed = 1;
+        attribs[loc].size = DkVtxAttribSize_4x32;
+        attribs[loc].type = DkVtxAttribType_Float;
+    }
     if (count) dkCmdBufBindVtxAttribState(cmd(), attribs.data(), count);
     if (slots) {
         dkCmdBufBindVtxBufferState(cmd(), states.data(), slots);
