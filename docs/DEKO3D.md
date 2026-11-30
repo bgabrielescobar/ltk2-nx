@@ -126,3 +126,16 @@ implementa **solo** las funciones GLES 3.1 y EGL que usa la versión de Switch, 
 
 Estimación honesta: semanas, no días. Las fases 3 y 5 son el grueso. Riesgo principal: errores
 visuales en las copias del EFB, las lecturas al CPU y el formato RGBA6.
+
+## Console milestone (2026-11-30)
+
+Gameplay is stable with deko3d at 1x and runs smoother than Mesa (no shader stutter).
+
+Command list bugs found on hardware, in order:
+1. Uniform blocks were bound at 256 bytes but allocated smaller, causing a page fault.
+2. Unread vertex attribute locations were left zeroed (illegal).
+3. The GPU fetched past the end of a command memory chunk: page fault exactly at `chunk_gpu + chunk_size`. A guard after each chunk fixed it.
+
+Lessons for other ports:
+- Log the GPU address of every memblock (`dkgl: memblock ...`) so a page fault address can be matched to its block.
+- Leave mapped slack after command, buffer and ring memory.

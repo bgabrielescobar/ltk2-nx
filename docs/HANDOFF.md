@@ -93,3 +93,15 @@ The user writes in Spanish: answer in Spanish, briefly.
 - If the log shows foreign calls: fix the caller, or serialize. If it shows none: test with `no-gl-worker.flag`, then go back to hypothesis 1 (command memory).
 - **Result of d01a627:** no GL calls from other threads, so that hypothesis is ruled out. The page fault (Read) lands exactly at **the end of the second command chunk** (`memblock command gpu=0x511640000 size=0x100000` → fault at `0x511740000`), in 2 of 2 sessions. The GPU reads past the end of the command memory.
 - Fix (next commit): `kCmdChunk` = 4 MiB, plus 64 KiB of zeroed guard after each chunk, plus `cmdchunk` in the trace. Uploaded, **untested**.
+
+## ✅ deko3d now runs (commit 31d9dbc), 2026-11-30
+
+- The cause of the closes was the **GPU command fetcher reading past the end of a command memory chunk**. Fixed with 64 KiB of zeroed guard after each chunk, and 4 MiB chunks.
+- Console test, at 1x: a new game played for about 2.5 min. **No closes.** The user calls it "super fluido, mejor que los shaders".
+  - 30 FPS in 46 of 56 two-second windows. The other 10 windows were at 27–28, with one at 24.5 and one at 17 while loading.
+  - Two pauses of about 170 ms (PERF `seconds=2.17`, one audio underrun).
+  - The on-screen counter sometimes dropped to 23.
+- Next build (commit after 31d9dbc):
+  - **3 swapchain images** (was 2). With 2 images, a frame slightly over 33 ms waits a whole vblank.
+  - New `DKGL_PERF` line every 2 s: `max_frame_ms`, fence waits (`waits`/`wait_ms`/`max_wait_ms`), `ring_waits`, `acquire_ms`, `max_flush_ms`.
+  - Read it beside the windows with a dip to see whether time goes to fences, the transient ring, acquire, or the CPU (renderer/guest).

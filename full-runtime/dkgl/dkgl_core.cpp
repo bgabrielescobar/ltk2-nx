@@ -49,7 +49,8 @@ struct Device {
     // EGL.
     bool initialized = false, context_created = false;
     DkSwapchain swapchain = nullptr;
-    std::array<DkImage, 2> swap_images{};
+    static constexpr unsigned kSwapImages = 3;
+    std::array<DkImage, kSwapImages> swap_images{};
     Alloc swap_memory;
     NWindow* window = nullptr;
     bool want_depth = false;
@@ -58,6 +59,24 @@ struct Device {
 };
 Device g;
 Context* g_context = nullptr;
+
+struct Stats {
+    uint64_t window_start = 0, last_present = 0;
+    uint32_t frames = 0, waits = 0, ring_waits = 0, flushes = 0;
+    uint64_t wait_ticks = 0, max_wait = 0, acquire_ticks = 0, max_acquire = 0, max_frame = 0, max_flush = 0;
+} stats;
+inline uint64_t ticks_ms100(uint64_t t) { return armTicksToNs(t) / 100000; } // 0.1 ms units
+void report_stats(uint64_t now) {
+    if (!stats.window_start) { stats.window_start = now; return; }
+    if (armTicksToNs(now - stats.window_start) < 2000000000ull) return;
+    log("DKGL_PERF frames=%u max_frame_ms=%.1f waits=%u wait_ms=%.1f max_wait_ms=%.1f ring_waits=%u acquire_ms=%.1f max_acquire_ms=%.1f flushes=%u max_flush_ms=%.1f\n",
+        stats.frames, ticks_ms100(stats.max_frame) / 10.0, stats.waits, ticks_ms100(stats.wait_ticks) / 10.0, ticks_ms100(stats.max_wait) / 10.0,
+        stats.ring_waits, ticks_ms100(stats.acquire_ticks) / 10.0, ticks_ms100(stats.max_acquire) / 10.0, stats.flushes, ticks_ms100(stats.max_flush) / 10.0);
+    const uint64_t last = stats.last_present;
+    stats = {};
+    stats.window_start = now;
+    stats.last_present = last;
+}
 
 void add_command_memory(void*, DkCmdBuf cmd, size_t min) {
     if (min > kCmdChunk - 64) log("dkgl: command list larger than a chunk (%zu)\n", min);
@@ -266,11 +285,14 @@ uint64_t flush() {
         }
     }
     trace("flush", int64_t(seq));
+    const uint64_t flush_start = armGetSystemTick();
     DkCmdList list = dkCmdBufFinishList(g.cmd);
     dkQueueSubmitCommands(g.queue, list);
     DkFence fence{};
     dkQueueSignalFence(g.queue, &fence, true);
     dkQueueFlush(g.queue);
+    ++stats.flushes;
+    stats.max_flush = std::max(stats.max_flush, armGetSystemTick() - flush_start);
     g.fences.push_back({seq, fence});
     g.submitted = seq;
     if (g.active_chunk >= 0) g.chunks[g.active_chunk].seq = seq + 1; // keeps recording into it
@@ -281,10 +303,16 @@ uint64_t flush() {
 
 void wait(uint64_t seq) {
     if (seq > g.submitted) flush();
+    if (done(seq)) return;
+    const uint64_t start = armGetSystemTick();
     while (!done(seq)) {
         if (g.fences.empty()) break;
         dkFenceWait(&g.fences.front().second, -1);
     }
+    const uint64_t t = armGetSystemTick() - start;
+    ++stats.waits;
+    stats.wait_ticks += t;
+    stats.max_wait = std::max(stats.max_wait, t);
 }
 
 void finish() {
@@ -323,6 +351,7 @@ Alloc transient(uint32_t size, uint32_t align) {
             return a;
         }
         // Full: wait for the oldest submission (flushing what is recorded first).
+        ++stats.ring_waits;
         if (g.ring_marks.empty()) flush();
         else wait(g.ring_marks.front().first);
     }
@@ -421,15 +450,15 @@ bool create_window_surface(NWindow* win) {
     dkImageLayoutInitialize(&layout, &lm);
     const uint32_t align = dkImageLayoutGetAlignment(&layout);
     const uint32_t size = uint32_t((dkImageLayoutGetSize(&layout) + align - 1) & ~uint64_t(align - 1));
-    g.swap_memory = image_heap().alloc(size * 2, align);
+    g.swap_memory = image_heap().alloc(size * Device::kSwapImages, align);
     if (!g.swap_memory) return false;
-    DkImage const* images[2];
-    for (unsigned i = 0; i < 2; ++i) {
+    DkImage const* images[Device::kSwapImages];
+    for (unsigned i = 0; i < Device::kSwapImages; ++i) {
         dkImageInitialize(&g.swap_images[i], &layout, g.swap_memory.block, g.swap_memory.offset + i * size);
         images[i] = &g.swap_images[i];
     }
     DkSwapchainMaker sm;
-    dkSwapchainMakerDefaults(&sm, g.device, win, images, 2);
+    dkSwapchainMakerDefaults(&sm, g.device, win, images, Device::kSwapImages);
     g.swapchain = dkSwapchainCreate(&sm);
     g.window = win;
     auto& c = ctx();
@@ -461,7 +490,15 @@ void destroy_window_surface() {
 void present() {
     if (!g.swapchain || !ctx().back_color) return;
     auto& c = ctx();
+    const uint64_t acquire_start = armGetSystemTick();
     const int slot = dkQueueAcquireImage(g.queue, g.swapchain);
+    const uint64_t acquired = armGetSystemTick();
+    stats.acquire_ticks += acquired - acquire_start;
+    stats.max_acquire = std::max(stats.max_acquire, acquired - acquire_start);
+    if (stats.last_present) stats.max_frame = std::max(stats.max_frame, acquired - stats.last_present);
+    stats.last_present = acquired;
+    ++stats.frames;
+    report_stats(acquired);
     DkImageView src = view_of(*c.back_color), dst;
     dkImageViewDefaults(&dst, &g.swap_images[slot]);
     DkImageRect r = {0, 0, 0, c.back_width, c.back_height, 1};
