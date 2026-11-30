@@ -25,48 +25,118 @@ VARYINGS = {"gx_color0": 0, "gx_color1": 1, **{f"gx_tex{i}": 2 + i for i in rang
             **{f"gx_register{i}": 10 + i for i in range(4)}, "gx_fog": 14,
             "gx_eye": 15, "gx_normal": 16, "gx_clip": 17, "gx_gles_clip": 18}
 FRAGMENT_BLOCK_BINDING = 4
+VERTEX_BLOCK_BINDING = 5  # loose uniforms of a vertex shader (fixed renderer shaders)
+FIRST_OTHER_VARYING = 20  # other varying names, sorted, from here (same table for both stages)
 
-VARYING_RE = re.compile(r"^(\s*)((?:flat\s+)?(?:in|out)\s+(?:(?:highp|mediump|lowp)\s+)?\w+\s+(\w+)\s*;)", re.M)
-LOOSE_UNIFORM_RE = re.compile(r"^uniform\s+((?:(?:highp|mediump|lowp)\s+)?(?!sampler)\w+\s+\w+(?:\[\d+\])?)\s*;\s*$", re.M)
-SAMPLER_RE = re.compile(r"^uniform\s+(?:(?:highp|mediump|lowp)\s+)?sampler2D\s+uGxTexture(\d)\s*;", re.M)
+VARYING_RE = re.compile(r"(?m)^(\s*)((?:flat\s+|noperspective\s+|smooth\s+)?(?:in|out)\s+(?:(?:highp|mediump|lowp)\s+)?\w+\s+(\w+)\s*;)")
+UNIFORM_RE = re.compile(r"(?<![\w)])uniform\s+(?:(highp|mediump|lowp)\s+)?(\w+)\s+(\w+)\s*(?:\[\s*(\d+)\s*\])?\s*;")
+STD140 = {"float": (4, 4), "int": (4, 4), "uint": (4, 4), "bool": (4, 4),
+          "vec2": (8, 8), "ivec2": (8, 8), "uvec2": (8, 8), "bvec2": (8, 8),
+          "vec3": (12, 16), "ivec3": (12, 16), "uvec3": (12, 16), "bvec3": (12, 16),
+          "vec4": (16, 16), "ivec4": (16, 16), "uvec4": (16, 16), "bvec4": (16, 16)}
 
 
-def convert(source: str, stage: str) -> str:
+def fnv1a64(text: str) -> int:
+    h = 14695981039346656037
+    for b in text.encode("utf-8"):
+        h = ((h ^ b) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+    return h
+
+
+def varying_names(source):
+    return {m.group(3) for m in VARYING_RE.finditer(source) if "layout(" not in m.group(2)}
+
+
+def depth_at(text, index):
+    return text.count("{", 0, index) - text.count("}", 0, index)
+
+
+def convert(source: str, stage: str, varyings: dict):
+    """GLSL for uam plus the reflection dkgl needs: block binding, std140 offsets, sampler bindings."""
     s = source.replace("#version 310 es", "#version 460", 1)
 
     def varying(m):
-        name = m.group(3)
-        if name not in VARYINGS or "layout(" in m.group(2):
+        name, decl = m.group(3), m.group(2)
+        if name not in varyings or "layout(" in decl:
             return m.group(0)
-        # Only stage interface variables: vertex outputs, fragment inputs.
-        decl = m.group(2)
-        if (stage == "vert" and " out " not in f" {decl}") or (stage == "frag" and not re.search(r"\bin\b", decl)):
+        if (stage == "vert" and not re.search(r"\bout\b", decl)) or (stage == "frag" and not re.search(r"\bin\b", decl)):
             return m.group(0)
-        return f"{m.group(1)}layout(location={VARYINGS[name]}) {decl}"
+        return f"{m.group(1)}layout(location={varyings[name]}) {decl}"
     s = VARYING_RE.sub(varying, s)
-    s = SAMPLER_RE.sub(lambda m: f"layout(binding={m.group(1)}) uniform sampler2D uGxTexture{m.group(1)};", s)
-    loose = LOOSE_UNIFORM_RE.findall(s)
-    if loose:
-        s = LOOSE_UNIFORM_RE.sub("", s)
-        block = f"layout(std140, binding={FRAGMENT_BLOCK_BINDING}) uniform GXFragment {{\n" + "".join(f"    {d};\n" for d in loose) + "};\n"
-        # After the precision statements, before the first use.
-        at = s.find("layout(location=0) out vec4 gxFragmentColor;")
-        at = at if at >= 0 else s.find("void main")
+
+    samplers, members, offset = {}, {}, 0
+    kept, block_lines = [], []
+    pos = 0
+    for m in UNIFORM_RE.finditer(s):
+        if depth_at(s, m.start()) != 0 or s[max(0, m.start() - 80):m.start()].rstrip().endswith(")"):
+            continue  # inside a block, or already has a layout qualifier
+        precision, kind, name, count = m.group(1), m.group(2), m.group(3), m.group(4)
+        kept.append(s[pos:m.start()])
+        pos = m.end()
+        if kind.startswith(("sampler", "isampler", "usampler")):
+            binding = samplers.setdefault(name, len(samplers))
+            kept.append(f"layout(binding={binding}) uniform {precision + ' ' if precision else ''}{kind} {name};")
+            continue
+        size, align = STD140[kind]
+        n = int(count) if count else 1
+        if count:
+            size, align = 16 * n, 16  # std140 arrays: 16-byte element stride
+        offset = (offset + align - 1) // align * align
+        members[name] = {"offset": offset, "type": kind, "count": n, "stride": 16 if count else size}
+        offset += size
+        block_lines.append(f"    {precision + ' ' if precision else ''}{kind} {name}{'[' + count + ']' if count else ''};\n")
+    kept.append(s[pos:])
+    s = "".join(kept)
+    binding = FRAGMENT_BLOCK_BINDING if stage == "frag" else VERTEX_BLOCK_BINDING
+    if block_lines:
+        name = "GXFragment" if stage == "frag" else "GXVertexLoose"
+        block = f"layout(std140, binding={binding}) uniform {name} {{\n" + "".join(block_lines) + "};\n"
+        # After the last precision statement (before any use, outside the #if blocks that held them).
+        last = None
+        for last in re.finditer(r"(?m)^precision\s+\w+\s+\w+\s*;\s*$", s):
+            pass
+        at = last.end() + 1 if last else s.find("\n", s.find("#version")) + 1
         s = s[:at] + block + s[at:]
-    return s
+    reflection = {"block_binding": binding if block_lines else None, "block_size": (offset + 15) // 16 * 16,
+                  "uniforms": members, "samplers": samplers}
+    return s, reflection
 
 
 def main():
     sources, out = Path(sys.argv[1]), Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)
-    sections = sources.read_text(encoding="utf-8").split("//==== ")[1:]
-    results = []
+    # A shader-census dump, or a directory of FB_DUMP_SHADERS files (<stage>-<hash>.glsl).
+    if sources.is_dir():
+        sections = [("vertex" if f.name.startswith("vert") else "fragment") + "\n" + f.read_text(encoding="utf-8")
+                    for f in sorted(sources.glob("*.glsl")) if f.name.startswith(("vert", "frag"))]
+    else:
+        sections = sources.read_text(encoding="utf-8").split("//==== ")[1:]
+    for extra in sys.argv[3:]:  # more census dumps or FB_DUMP_SHADERS directories
+        p = Path(extra)
+        if p.is_dir():
+            sections += [("vertex" if f.name.startswith("vert") else "fragment") + "\n" + f.read_text(encoding="utf-8")
+                         for f in sorted(p.glob("*.glsl")) if f.name.startswith(("vert", "frag"))]
+        else:
+            sections += p.read_text(encoding="utf-8").split("//==== ")[1:]
+    # One varying table for every shader, so separately compiled stages agree on locations.
+    varyings = dict(VARYINGS)
+    others = sorted(set().union(*(varying_names(sec.partition("\n")[2]) for sec in sections)) - set(varyings))
+    for i, name in enumerate(others):
+        varyings[name] = FIRST_OTHER_VARYING + i
+    if FIRST_OTHER_VARYING + len(others) > 31:
+        raise SystemExit(f"too many varying names: {others}")
+    results, reflections, seen = [], {}, set()
     for section in sections:
         kind, _, text = section.partition("\n")
         stage = "vert" if kind.strip() == "vertex" else "frag"
-        digest = hashlib.sha1(text.encode()).hexdigest()[:12]
+        digest = f"{fnv1a64(text):016x}"  # dkgl looks shaders up by this hash of the original source
+        if (stage, digest) in seen:
+            continue
+        seen.add((stage, digest))
         glsl = out / f"{stage}-{digest}.glsl"
-        glsl.write_text(convert(text, stage), encoding="utf-8")
+        converted, reflection = convert(text, stage, varyings)
+        reflections[glsl.stem] = reflection
+        glsl.write_text(converted, encoding="utf-8")
         start = time.perf_counter()
         r = subprocess.run([UAM, "-s", stage, "-o", str(glsl.with_suffix(".dksh")), str(glsl)], capture_output=True, text=True)
         ms = (time.perf_counter() - start) * 1000
@@ -75,6 +145,7 @@ def main():
         results.append({"stage": stage, "file": glsl.name, "ok": ok, "ms": round(ms, 1), "dksh_bytes": size,
                         "error": "" if ok else (r.stdout + r.stderr).strip()[:300]})
     (out / "results.json").write_text(json.dumps(results, indent=1), encoding="utf-8")
+    (out / "reflection.json").write_text(json.dumps({"varyings": varyings, "shaders": reflections}, indent=1), encoding="utf-8")
     for stage in ("vert", "frag"):
         rs = [r for r in results if r["stage"] == stage]
         good = [r for r in rs if r["ok"]]

@@ -70,6 +70,48 @@ Detalle del programa de prueba:
   | samplers | descriptores |
   | `glBufferData` | memblocks propios y un asignador |
 
+## Fase 3: arquitectura decidida — "dkgl", GLES/EGL encima de deko3d
+
+En vez de reescribir el renderizador de Starlet, una biblioteca propia (`full-runtime/dkgl/`)
+implementa **solo** las funciones GLES 3.1 y EGL que usa la versión de Switch, sobre deko3d.
+
+- Inventario: 122 funciones GL y 18 EGL, en el renderizador, el pool de programas, el presentador
+  de `main.cpp` y el overlay Extra.
+- Formatos: RGBA8 (casi todo), DEPTH_COMPONENT24 y R8.
+- Ventajas:
+  - Starlet, el overlay y el presentador no cambian.
+  - Sirve a todos los ports que usan Starlet.
+  - Se construye un segundo NRO (`lostkingdoms2-deko3d.nro`) enlazado con dkgl en lugar de Mesa,
+    y así se comparan los dos en la misma consola.
+- Shaders: `glLinkProgram` busca el par vértice+fragmento, por hash de la fuente, en un paquete
+  precompilado en el PC (`scripts/deko3d_shaders.py` + uam). El paquete trae los .dksh y la
+  reflexión de los uniforms sueltos (offsets std140) para emular `glGetUniformLocation`/`glUniform*`.
+  - Un par desconocido se guarda en la SD (`deko3d-missing/`) y el enlace falla, así que el
+    renderizador salta esos dibujos ("Shader rejected").
+  - Esa lista vuelve al paquete, igual que hoy `programs.list`. Más adelante: uam en la consola,
+    en un hilo aparte.
+- Captura de fuentes: `lostkingdoms2-capture` con `FB_DUMP_SHADERS=<dir>` (`shader_dump.cpp`,
+  `--wrap=glShaderSource`) guarda todas las fuentes que crea el renderizador.
+- Modelo de objetos:
+  - búfer = región de un memblock (huérfana en cada `glBufferData`, se libera por fence);
+  - textura = DkImage + vista;
+  - framebuffer = render targets;
+  - VAO = DkVtxAttribState/DkVtxBufferState;
+  - programa = dos DkShader + bloque de uniforms en un anillo por cuadro.
+  - `glReadPixels` = copia a búfer + fence; `glBlitFramebuffer` = `dkCmdBufBlitImage`;
+    `eglSwapBuffers` = present del swapchain sobre `nwindowGetDefault()`.
+
+### Avance de la fase 3
+
+- Captura de fuentes en el host (`FB_DUMP_SHADERS`, escala 1x y 2x): 66 fuentes, incluidas las fijas
+  del renderizador (copias del EFB, presentación, profundidad, borrado).
+- `scripts/deko3d_shaders.py census.glsl salida [más fuentes…]` genera el paquete:
+  - los .dksh se nombran `<etapa>-<FNV-1a 64 de la fuente original>`;
+  - `reflection.json` guarda los offsets std140 de los uniforms sueltos, el binding de cada sampler
+    y una tabla única de varyings (las etapas se compilan por separado).
+- **127/127 compilan** (52 de vértice y 75 de fragmento): los 106 del juego y los fijos del renderizador.
+- Faltan los del overlay Extra (solo existen en Switch): llegarán por `deko3d-missing/` o del código.
+
 ## Fases siguientes (propuesta)
 
 3. **Capa deko3d mínima** junto a la de GL. Primero solo la ruta "fast" de `gles_direct`, que es

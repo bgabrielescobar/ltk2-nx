@@ -60,8 +60,9 @@ target_link_libraries(lostkingdoms2-headless PRIVATE lk2_game)
 find_library(FB_EGL EGL REQUIRED)
 find_library(FB_GLES GLESv2 REQUIRED)
 
-add_executable(lostkingdoms2-capture capture.cpp)
-target_link_options(lostkingdoms2-capture PRIVATE -rdynamic)
+add_executable(lostkingdoms2-capture capture.cpp shader_dump.cpp)
+# FB_DUMP_SHADERS=<dir> writes every shader source (deko3d precompilation, docs/DEKO3D.md).
+target_link_options(lostkingdoms2-capture PRIVATE -rdynamic -Wl,--wrap=glCreateShader -Wl,--wrap=glShaderSource)
 target_link_libraries(lostkingdoms2-capture PRIVATE lk2_game starlet_gx_gles "${FB_EGL}")
 
 add_executable(lostkingdoms2-storage-capture capture.cpp
