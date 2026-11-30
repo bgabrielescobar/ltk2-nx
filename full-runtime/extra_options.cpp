@@ -36,6 +36,7 @@ bool load_extra_options(const char* path){
         else if(!std::strcmp(key,"gpu_boost")&&value<=1)next.gpu_boost=value;
         else if(!std::strcmp(key,"spanish")&&value<=1)next.spanish=value;
         else if(!std::strcmp(key,"show_stats")&&value<=1)next.show_stats=value;
+        else if(!std::strcmp(key,"anisotropy")&&(value==1||value==2||value==4||value==8||value==16))next.anisotropy=value;
         else if(!std::strcmp(key,"hp_mult")&&(value==0||value==1||value==2||value==3||value==5))next.hp_mult=value;
         else if(!std::strcmp(key,"exp_mult")&&(value==1||value==2||value==3||value==5))next.exp_mult=value;
         else if(!std::strcmp(key,"gold_mult")&&(value==1||value==2||value==3||value==5))next.gold_mult=value;
@@ -47,9 +48,9 @@ bool save_extra_options(const char* path){
     const std::string temporary=std::string(path)+".tmp";
     FILE* f=std::fopen(temporary.c_str(),"w");if(!f)return false;
     const auto& o=options;
-    bool good=std::fprintf(f,"show_fps=%u\nfast_start=%u\nfps_limit=%u\nquality=%u\noutput_height=%u\ngpu_frames=%u\nwidescreen=%u\nrumble=%u\nhp_mult=%u\nexp_mult=%u\ngold_mult=%u\ngpu_boost=%u\nspanish=%u\nshow_stats=%u\n",
+    bool good=std::fprintf(f,"show_fps=%u\nfast_start=%u\nfps_limit=%u\nquality=%u\noutput_height=%u\ngpu_frames=%u\nwidescreen=%u\nrumble=%u\nhp_mult=%u\nexp_mult=%u\ngold_mult=%u\ngpu_boost=%u\nspanish=%u\nshow_stats=%u\nanisotropy=%u\n",
         unsigned(o.show_fps),unsigned(o.fast_start),o.fps_limit,o.quality,o.output_height,o.gpu_frames,unsigned(o.widescreen),unsigned(o.rumble),
-        o.hp_mult,o.exp_mult,o.gold_mult,unsigned(o.gpu_boost),unsigned(o.spanish),unsigned(o.show_stats))>0;
+        o.hp_mult,o.exp_mult,o.gold_mult,unsigned(o.gpu_boost),unsigned(o.spanish),unsigned(o.show_stats),o.anisotropy)>0;
     if(std::fflush(f)!=0||fsync(fileno(f))!=0)good=false;
     if(std::fclose(f)!=0)good=false;
     if(good){
@@ -108,41 +109,79 @@ bool ExtraMenu::input(unsigned p){
         if(row==6)o.rumble=!o.rumble;
         if(row==7)o.gpu_boost=!o.gpu_boost;
         if(row==8)o.show_stats=!o.show_stats;
+        if(row==9){static const unsigned steps[]={1,2,4,8,16};unsigned i=0;while(i<5&&steps[i]!=o.anisotropy)++i;if(i==5)i=2;o.anisotropy=steps[(i+((p&extra_left)?4:1))%5];}
     }
     return true;
 }
-std::string ExtraMenu::title()const{return screen()==ExtraScreen::video?"VIDEO":screen()==ExtraScreen::saves?"PARTIDAS":screen()==ExtraScreen::imports?"IMPORTAR GCI":screen()==ExtraScreen::confirm_import?"CONFIRMAR":screen()==ExtraScreen::cheats?"TRUCOS":"EXTRA";}
+std::string ExtraMenu::title()const{
+    switch(screen()){
+    case ExtraScreen::video: return "Video y rendimiento";
+    case ExtraScreen::saves: return "Partidas";
+    case ExtraScreen::imports: return "Importar .gci";
+    case ExtraScreen::confirm_import: return "Confirmar importación";
+    case ExtraScreen::cheats: return "Trucos";
+    default: return "Extra";
+    }
+}
 std::string ExtraMenu::label(unsigned row)const{
-    static const char* main[]={"Video y FPS","Partidas","Trucos","Idioma (al reiniciar)","Volver al juego"};
-    if(screen()==ExtraScreen::cheats){static const char* labels[]={"Vida (menos dano)","Experiencia","Oro","Volver"};return labels[row];}
-    static const char* video[]={"Mostrar FPS","Limite de FPS","Calidad de imagen","Resolucion de salida","Cola GPU (frames)","Relacion de aspecto","Vibracion (HD Rumble)","Reloj GPU (bateria)","Uso CPU/GPU/RAM"};
-    if(screen()==ExtraScreen::saves){static const char* labels[]={"Arranque rapido","Importar .gci","Volver"};return labels[row];}
-    if(screen()==ExtraScreen::imports)return row<imports_.size()?imports_[row].substr(0,35):"Volver";
+    static const char* main[]={"Video y rendimiento","Partidas","Trucos","Idioma (al reiniciar)","Volver al juego"};
+    if(screen()==ExtraScreen::cheats){static const char* labels[]={"Vida (menos daño)","Experiencia","Oro","Volver"};return labels[row];}
+    static const char* video[]={"Mostrar FPS","Límite de FPS","Calidad de imagen","Resolución de salida","Cola GPU (cuadros)","Relación de aspecto","Vibración (HD Rumble)","Reloj GPU (batería)","Uso CPU/GPU/RAM","Filtro anisotrópico"};
+    if(screen()==ExtraScreen::saves){static const char* labels[]={"Arranque rápido","Importar .gci","Volver"};return labels[row];}
+    if(screen()==ExtraScreen::imports)return row<imports_.size()?imports_[row].substr(0,40):"Volver";
     if(screen()==ExtraScreen::confirm_import)return row==0?"Cancelar":"Importar y salir";
     return screen()==ExtraScreen::main?main[row]:video[row];
 }
+// "›" marks an entry that opens a screen; "" a plain action; anything else is a value A or the
+// cruceta changes.
 std::string ExtraMenu::value(unsigned row)const{
     const auto& o=extra_options();
-    if(screen()==ExtraScreen::main)return row==4?"":row==3?(o.spanish?"Espanol":"English"):"A";
+    auto yes=[](bool v){return std::string(v?"Sí":"No");};
+    if(screen()==ExtraScreen::main)return row==4?"":row==3?(o.spanish?"Español":"English"):"›";
     if(screen()==ExtraScreen::cheats){
         if(row==3)return "";
         const unsigned v=row==0?o.hp_mult:row==1?o.exp_mult:o.gold_mult;
         if(row==0&&v==0)return "Infinita";
         return v==1?"Normal":"x"+std::to_string(v);
     }
-    if(screen()==ExtraScreen::saves)return row==0?(o.fast_start?"SI":"NO"):row==1?"A":"";
+    if(screen()==ExtraScreen::saves)return row==0?yes(o.fast_start):row==1?"›":"";
     if(screen()==ExtraScreen::imports||screen()==ExtraScreen::confirm_import)return "";
     if(screen()==ExtraScreen::video){
-        if(row==0)return o.show_fps?"SI":"NO";
+        if(row==0)return yes(o.show_fps);
         if(row==1)return std::to_string(o.fps_limit);
-        if(row==2)return o.quality==3?"FSR 1":o.quality==2?"Realce":o.quality?"Suave":"Nitida";
+        if(row==2)return o.quality==3?"FSR 1":o.quality==2?"Realce":o.quality?"Suave":"Nítida";
         if(row==3)return std::to_string(o.output_height)+"p";
         if(row==4)return std::to_string(o.gpu_frames);
         if(row==5)return o.widescreen?"16:9":"4:3";
-        if(row==6)return o.rumble?"SI":"NO";
+        if(row==6)return yes(o.rumble);
         if(row==7)return o.gpu_boost?"768 MHz":"Normal";
-        return o.show_stats?"SI":"NO";
+        if(row==8)return yes(o.show_stats);
+        return o.anisotropy==1?"No":std::to_string(o.anisotropy)+"x";
     }
     return "";
+}
+std::string ExtraMenu::help(unsigned row)const{
+    switch(screen()){
+    case ExtraScreen::main:{
+        static const char* t[]={"Resolución, calidad de imagen, FPS y medidores de rendimiento.","Arranque rápido e importación de partidas .gci.",
+            "Vida, experiencia y oro. Se guardan con tus ajustes.","Español o inglés. Se aplica la próxima vez que abras el juego.","Cierra este menú y vuelve al juego."};
+        return row<5?t[row]:"";}
+    case ExtraScreen::video:{
+        static const char* t[]={"Muestra los FPS en la esquina superior izquierda.","Tope del presentador. El juego original corre a 30.",
+            "Escalado de la imagen: Nítida, Suave, Realce o FSR 1.","720p o 1080p. 1080p puede bajar los FPS en zonas pesadas.",
+            "1 = menos retraso. 2 = más estable cuando la GPU va cargada.","4:3 es el formato original; 16:9 estira la imagen.",
+            "Vibración HD de los controles.","768 MHz da más margen a la GPU y gasta más batería.",
+            "Muestra bajo los FPS el uso de cada núcleo, de la GPU y de la memoria.","Texturas más nítidas en suelos y paredes vistos en ángulo."};
+        return row<10?t[row]:"";}
+    case ExtraScreen::saves:{
+        static const char* t[]={"Pulsa START en las intros por ti. No es un estado guardado.","Coloca la partida en /switch/lostkingdoms2/imports/.","Vuelve al menú anterior."};
+        return row<3?t[row]:"";}
+    case ExtraScreen::cheats:{
+        static const char* t[]={"Divide el daño recibido. Infinita: no pierdes vida.","Multiplica la experiencia que ganas.","Multiplica el oro que ganas.","Vuelve al menú anterior."};
+        return row<4?t[row]:"";}
+    case ExtraScreen::imports: return "Elige la partida que quieres importar.";
+    case ExtraScreen::confirm_import: return "Se hará una copia de tu partida actual antes de importar.";
+    default: return "";
+    }
 }
 }

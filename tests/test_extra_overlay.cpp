@@ -17,12 +17,14 @@ int main(int argc,char** argv){
         const int dimensions[][2]={{960,540},{1280,720},{1920,1080}};
         for(auto& dimension:dimensions){
           fb::ExtraMenu menu;menu.input(fb::extra_toggle);
-          for(unsigned page=0;page<6;++page){
-            if(page==1)menu.input(fb::extra_accept);
-            if(page==2){menu.input(fb::extra_back);menu.input(fb::extra_down);menu.input(fb::extra_accept);}
+          // Pages: main, Video (first rows), Video page 2, Partidas, Importar, Confirmar, Trucos.
+          for(unsigned page=0;page<7;++page){
+            if(page==1){menu.input(fb::extra_accept);assert(menu.screen()==fb::ExtraScreen::video);menu.input(fb::extra_down);menu.input(fb::extra_down);}
+            if(page==2){for(int i=0;i<6;++i)menu.input(fb::extra_down);assert(menu.focus()==8);}
             if(page==3){menu.input(fb::extra_back);menu.input(fb::extra_down);menu.input(fb::extra_accept);assert(menu.screen()==fb::ExtraScreen::saves);}
-            if(page==4){menu.input(fb::extra_down);menu.input(fb::extra_accept);assert(menu.take_action()==fb::ExtraAction::refresh_imports);menu.set_imports({"Inicio_Yugi_War_Campaign.gci"});assert(menu.screen()==fb::ExtraScreen::imports);}
-            if(page==5){menu.input(fb::extra_accept);assert(menu.screen()==fb::ExtraScreen::confirm_import&&menu.focus()==0);assert(menu.selected_import_name()=="Inicio_Yugi_War_Campaign.gci");assert(menu.take_action()==fb::ExtraAction::none);}
+            if(page==4){menu.input(fb::extra_down);menu.input(fb::extra_accept);assert(menu.take_action()==fb::ExtraAction::refresh_imports);menu.set_imports({"Inicio_Tara_Capitulo1.gci","Respaldo_jefe_final.gci"});assert(menu.screen()==fb::ExtraScreen::imports);}
+            if(page==5){menu.input(fb::extra_accept);assert(menu.screen()==fb::ExtraScreen::confirm_import&&menu.focus()==0);assert(menu.selected_import_name()=="Inicio_Tara_Capitulo1.gci");assert(menu.take_action()==fb::ExtraAction::none);}
+            if(page==6){menu.input(fb::extra_back);menu.input(fb::extra_back);menu.input(fb::extra_back);menu.input(fb::extra_down);menu.input(fb::extra_accept);assert(menu.screen()==fb::ExtraScreen::cheats);}
             int w=dimension[0],h=dimension[1];
             glDisable(GL_SCISSOR_TEST);glViewport(11,12,33,44);glClearColor(.08f,.1f,.14f,1);glClear(GL_COLOR_BUFFER_BIT);
             glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glEnable(GL_BLEND);glBlendFunc(GL_ONE,GL_ZERO);

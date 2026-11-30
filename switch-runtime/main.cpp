@@ -136,6 +136,13 @@ static std::atomic<int> pending_presents{0};
 static fb::CpuClock cpu_clock;
 // 0.8.24: CPU per core, GPU and RAM for the overlay (Extra > Video) and SYS_LOAD log lines.
 static fb::SystemLoad system_load;
+// 0.8.26: anisotropic filtering level for the renderer's mipmapped samplers (prepare_gx.py).
+extern "C" int fb_gx_anisotropy;
+static int max_anisotropy = 1;
+static void apply_anisotropy() {
+    const int want = int(fb::extra_options().anisotropy);
+    __atomic_store_n(&fb_gx_anisotropy, std::max(1, std::min(want, max_anisotropy)), __ATOMIC_RELAXED);
+}
 static char load_text[2][96];
 static std::atomic<int> load_text_index{-1};
 // Optional GPU request (Extra > Video > Reloj GPU): 768 MHz is the system's docked rate, so it
@@ -551,8 +558,8 @@ static void runtime_main(void*) {
         padInitialize(&pads[3], HidNpadIdType_No4);
         for (int i = 0; i < 4; ++i) padUpdate(&pads[i]);
         fb_si_rumble_callback = apply_rumble;
-        gcrt::log("Lost Kingdoms II native port 0.8.25\n");
-        gcrt::log("BUILD inline_guest_access=1 gx_wake_on_wait=1 pc_sampler=2 shader_list_merge=1 exit_hold_ms=1500 deferred_efb=1 log_buffered=1 cheats=1 range_bias=approximate audio_drc=2pct audio_ring=fade5ms_resume60ms_drain6pct gpu_boost_option=1 skip_rejected=1 cylindrical=approximate shared_programs=1 program_limit=4096 disc_patch=1 language_option=1 texture_stats=1 async_shaders=opt-in system_load=1 thp_native=1 efb_snapshots=1 prewarm_duplicates=0 efb_margin=64x2 log_flush_thread=1 log_line_flush=0 profiler=opt-in\n");
+        gcrt::log("Lost Kingdoms II native port 0.8.26\n");
+        gcrt::log("BUILD inline_guest_access=1 gx_wake_on_wait=1 pc_sampler=2 shader_list_merge=1 exit_hold_ms=1500 deferred_efb=1 log_buffered=1 cheats=1 range_bias=approximate audio_drc=2pct audio_ring=fade5ms_resume60ms_drain6pct gpu_boost_option=1 skip_rejected=1 cylindrical=approximate shared_programs=1 program_limit=4096 disc_patch=1 language_option=1 texture_stats=1 async_shaders=opt-in system_load=1 thp_native=1 anisotropy=1 ui=roboto efb_snapshots=1 prewarm_duplicates=0 efb_margin=64x2 log_flush_thread=1 log_line_flush=0 profiler=opt-in\n");
         gcrt::log("LOG_ARCHIVE previous=%s error=%d append=%d\n",archive.path.c_str(),archive.error,archive.error!=0);
     }
     const auto applet_type = appletGetAppletType();
@@ -630,6 +637,14 @@ static void runtime_main(void*) {
             fb::CpuClock::name(state),unsigned(cpu_clock.original()/1000000),unsigned(cpu_clock.current()/1000000));
     }else gcrt::log("CPU_CLOCK request=none (normal-clock.flag)\n");
     apply_gpu_boost();
+    {
+        const char* extensions = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
+        GLfloat max_level = 1.0f;
+        if (extensions && std::strstr(extensions, "GL_EXT_texture_filter_anisotropic")) glGetFloatv(0x84FF /* GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT */, &max_level);
+        max_anisotropy = int(max_level);
+        apply_anisotropy();
+        gcrt::log("ANISOTROPY max=%d selected=%u applied=%d\n", max_anisotropy, fb::extra_options().anisotropy, fb_gx_anisotropy);
+    }
     system_load.start();
     if (!fb::extra_options().gpu_boost) gcrt::log("GPU_CLOCK request=none (Extra > Video > Reloj GPU)\n");
     renderer->gpu.set_swap([] {
@@ -713,6 +728,7 @@ static void run_guest_boot(SwitchRenderer* renderer, bool strict_textures, bool 
                 if(changed){
                     save_menu_options();
                     apply_gpu_boost();
+                    apply_anisotropy();
                     const unsigned want_frames = fb::extra_options().gpu_frames;
                     gcrt::gx_call([renderer, want_frames] { renderer->gpu.set_frames_in_flight(want_frames); });
                 }

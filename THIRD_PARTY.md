@@ -17,6 +17,7 @@ provenientes de páginas web.
 | [libnx](https://github.com/switchbrew/libnx) y devkitPro | SDK existente en WSL, devkitA64 GCC 16.1.0 | Compilación/enlace del prototipo completo y diagnósticos | Consultar licencias del SDK instalado |
 | [Dolphin AX](https://github.com/dolphin-emu/dolphin) | 44a1e006d172b426c489581ee1c362b82438438d | Mixer/accelerator AX adaptados y coeficientes DSP de reemplazo libre | GPL-2.0-or-later; avisos/licencia en `full-runtime/ax/` |
 | [Zstandard](https://github.com/facebook/zstd) | 794ea1b0afca0f020f4e57b6732332231fb23c70 | Descompresión RVZ de Starlet | BSD-3-Clause / GPL-2.0; conservar licencias upstream |
+| [Roboto](https://github.com/googlefonts/roboto) (Regular, Medium) | v2 incluida en customtkinter | Atlas de la interfaz Extra generado por `scripts/make_ui_font.py` en `switch-runtime/ui/ui_font_atlas.h` | Apache-2.0 (https://www.apache.org/licenses/LICENSE-2.0), Copyright Google |
 | [SIMDe](https://github.com/simd-everywhere/simde) | paquete Ubuntu 0.7.2-6 | Compatibilidad NEON de la referencia x86-64, no del NRO | MIT |
 
 WWHD se utiliza como referencia arquitectónica; este proyecto no incorpora su runtime GX2/Cafe OS. Los checkouts de investigación, datos del juego, C traducido y binarios de prueba se conservan localmente bajo rutas excluidas del repositorio. Esta tabla documenta procedencia, no concede derechos sobre los datos o el código original del juego.

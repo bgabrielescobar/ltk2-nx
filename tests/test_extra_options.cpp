@@ -40,11 +40,11 @@ int main() {
     menu.input(fb::extra_toggle);
     assert(menu.open());
     menu.input(fb::extra_accept); // Video y FPS
-    assert(menu.rows() == 9 && menu.value(8) == "NO" && menu.label(8) == "Uso CPU/GPU/RAM");
+    assert(menu.rows() == 10 && menu.value(8) == "No" && menu.label(8) == "Uso CPU/GPU/RAM" && menu.value(9) == "4x");
     assert(menu.value(7) == "Normal");
     assert(menu.value(2) == "FSR 1");
     assert(menu.value(5) == "16:9");
-    assert(menu.value(6) == "NO");
+    assert(menu.value(6) == "No");
     // Toggle aspect and rumble via menu
     for (int i = 0; i < 5; ++i) menu.input(fb::extra_down);
     assert(menu.input(fb::extra_accept));
@@ -52,7 +52,7 @@ int main() {
     assert(fb_present_widescreen == 0);
     menu.input(fb::extra_down);
     assert(menu.input(fb::extra_accept));
-    assert(menu.value(6) == "SI");
+    assert(menu.value(6) == "Sí");
     assert(fb::extra_options().rumble == true);
 
     // Trucos: Vida Normal -> x2 -> x3 -> x5 -> Infinita -> Normal; EXP/Oro cycle and persist.
@@ -61,7 +61,7 @@ int main() {
     assert(cheats.rows() == 5 && cheats.label(2) == "Trucos" && cheats.label(3) == "Idioma (al reiniciar)" && cheats.label(4) == "Volver al juego");
     cheats.input(fb::extra_down); cheats.input(fb::extra_down);
     cheats.input(fb::extra_accept);
-    assert(cheats.screen() == fb::ExtraScreen::cheats && cheats.title() == "TRUCOS" && cheats.rows() == 4);
+    assert(cheats.screen() == fb::ExtraScreen::cheats && cheats.title() == "Trucos" && cheats.rows() == 4);
     assert(cheats.value(0) == "Normal" && cheats.value(1) == "Normal" && cheats.value(2) == "Normal");
     const char* hp[] = {"x2", "x3", "x5", "Infinita", "Normal"};
     for (const char* want : hp) { assert(cheats.input(fb::extra_right)); assert(cheats.value(0) == want); }
@@ -80,7 +80,7 @@ int main() {
     // Idioma: main row 3 toggles Spanish/English with A or left/right and persists; row 4 closes.
     fb::ExtraMenu language;
     language.input(fb::extra_toggle);
-    assert(language.rows() == 5 && fb::extra_options().spanish && language.value(3) == "Espanol");
+    assert(language.rows() == 5 && fb::extra_options().spanish && language.value(3) == "Español");
     for (int i = 0; i < 3; ++i) language.input(fb::extra_down);
     assert(language.input(fb::extra_accept) && language.value(3) == "English" && !fb::extra_options().spanish);
     assert(language.screen() == fb::ExtraScreen::main);

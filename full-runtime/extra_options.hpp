@@ -6,6 +6,7 @@
 namespace fb {
 struct ExtraOptions {
     bool show_fps = true;
+    unsigned anisotropy = 4; // 1, 2, 4, 8, 16: mipmapped textures (0.8.26)
     bool show_stats = false; // CPU per core, GPU and RAM under the FPS (0.8.24)
     unsigned fps_limit = 60;
     unsigned quality = 0; // 0 crisp, 1 smooth, 2 sharpened, 3 FSR 1 (EASU+RCAS)
@@ -41,7 +42,7 @@ public:
     unsigned rows() const {
         if (screen()==ExtraScreen::main) return 5;
         if (screen()==ExtraScreen::cheats) return 4;
-        if (screen()==ExtraScreen::video) return 9;
+        if (screen()==ExtraScreen::video) return 10;
         if (screen()==ExtraScreen::saves) return 3;
         if (screen()==ExtraScreen::imports) return unsigned(imports_.size()+1);
         return 2;
@@ -54,6 +55,7 @@ public:
     std::string title() const;
     std::string label(unsigned row) const;
     std::string value(unsigned row) const;
+    std::string help(unsigned row) const; // one line describing the row (0.8.26)
 };
 }
 #include "presentation_options.h"

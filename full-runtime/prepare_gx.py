@@ -367,6 +367,19 @@ constexpr char magic''')
                 "        if (builder && builder->running() && !program_cache->contains(v, f) && !fb_shared_programs::known(v, f) &&\n"
                 "            !(p.requested && !builder->building(v, f))) {")
             text=once(text,"namespace starlet::gx {","bool fb_async_programs();\nnamespace starlet::gx {")
+            # 0.8.26: anisotropic filtering of mipmapped textures (Extra > Video > Filtro anisotropico).
+            # fb_gx_anisotropy is the level the frontend allows (1 = off); it keys the sampler cache,
+            # so a change takes effect on the next draws.
+            text=once(text,"namespace starlet::gx {",'extern "C" { int fb_gx_anisotropy = 1; }\nnamespace starlet::gx {')
+            text=once(text,"        if (fast) key |= (std::uint32_t(s.min_lod_sixteenths) << 8) | (std::uint32_t(s.max_lod_sixteenths) << 20);\n",
+                "        if (fast) key |= (std::uint32_t(s.min_lod_sixteenths) << 8) | (std::uint32_t(s.max_lod_sixteenths) << 20);\n"
+                "        const unsigned mf = unsigned(s.min_filter);\n"
+                "        const int aniso = (mf == 1 || mf == 2 || mf == 5 || mf == 6) ? __atomic_load_n(&fb_gx_anisotropy, __ATOMIC_RELAXED) : 1;\n"
+                "        if (aniso > 1) key |= std::uint32_t(aniso >= 16 ? 4 : aniso >= 8 ? 3 : aniso >= 4 ? 2 : 1) << 28;\n")
+            text=once(text,"        pending.push_back([name, s, fast] {\n            glSamplerParameteri(name, GL_TEXTURE_MIN_FILTER, min_filter(s.min_filter));",
+                "        pending.push_back([name, s, fast, aniso] {\n"
+                "            if (aniso > 1) glSamplerParameterf(name, 0x84FE /* GL_TEXTURE_MAX_ANISOTROPY_EXT */, float(aniso));\n"
+                "            glSamplerParameteri(name, GL_TEXTURE_MIN_FILTER, min_filter(s.min_filter));")
             # 0.8.20: per-format CPU decode time and GL upload time of new textures (TEX_PERF).
             text=once(text,"namespace starlet::gx {",(ROOT/"full-runtime/texture_stats.inc").read_text(encoding="utf-8")+"namespace starlet::gx {")
             text=once(text,"            const auto captured = capture_texture(state, static_cast<std::uint8_t>(map), memory, cmpr, {}, nullptr);\n            if (!captured) throw std::runtime_error(captured.message);\n",
