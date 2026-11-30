@@ -1,0 +1,68 @@
+# Handoff: where the Lost Kingdoms II port stands (2026-11-30)
+
+Read this first. Then read `AGENTS.md` (in `serenia/`), `gc-switch-porting-kit/AGENTS.md`, `docs/DEKO3D.md` and `docs/ESTADO.md`.
+The user writes in Spanish: answer in Spanish, briefly.
+
+## User rules (always)
+
+- Don't restart WSL or Docker without permission.
+- `research/` is not modified. Changes go through `prepare*.py`, which writes copies into `private/`.
+- Every package is a new version. A released ZIP is never edited.
+- Keep only the latest release. Offer to delete old ones and ask before deleting.
+- Python: use `encoding="utf-8"` and `newline="\n"`. Write scripts with the editor, not bash heredocs: the bash tool mangles `\\n`.
+- Don't disable draws to hide failures. Measure FPS on the console before claiming results.
+- Commits:
+  - `git -c user.name="Lost Kingdoms II Port" -c user.email="escobarbalandrangabriel.13@gmail.com" commit`
+  - End the message with `Co-Authored-By: ...`.
+  - Push to the private repo `bgabrielescobar/ltk2-nx`.
+
+## Build and deploy (WSL Ubuntu-24.04 + devkitPro)
+
+- Host and Switch builds:
+  - Copy `tools/scripts-deko3d/build0829.sh` with the version replaced, or run:
+  - `bash scripts/build-portable-host.sh && bash scripts/build-full-switch.sh`
+  - Host tests: 20/20.
+- Package: `python scripts/package-native.py`, then copy the ELF and map to `private/release/lostkingdoms2-native-X-symbols`.
+- Deploy (USB MTP with DBI "Run MTP responder"):
+  - Normal build: `scripts/deploy-switch.ps1 -Version 0.8.32`
+  - deko3d build: `scripts/deploy-switch.ps1 -FromBuild -NroPath private\switch-runtime\lostkingdoms2-deko3d.nro -NroName lostkingdoms2-deko3d.nro [-ExtraDir private\deko3d-poc\pak -ExtraTarget deko3d -ForcePatch]`
+  - Logs: `-PullLogs -NoUpload`. It only brings old archives. For recent sessions copy the last files from `switch/lostkingdoms2/logs/` over MTP (Shell.Application, as `tools/scripts-deko3d/pull_recent_logs.ps1` did).
+  - Crash reports are in `atmosphere/crash_reports/`. Symbolize with `aarch64-none-elf-addr2line -e private/switch-runtime/build/lostkingdoms2-deko3d.elf <offset>`.
+
+## Current state
+
+- **Released and working (Mesa build):** 0.8.32 is installed on the console. 0.8.31 removed the ubershader option: it ran at about 16 FPS because the GPU couldn't keep up.
+  - 0.8.32 saves every shader source to `switch/lostkingdoms2/shader-sources/` (`full-runtime/shader_dump.cpp` linked with `--wrap`).
+  - 30 FPS stable. Shader prewarm takes about 5 s at start.
+- **In development: deko3d** (goal: no shader stalls and an instant start). Plan and results are in `docs/DEKO3D.md`.
+  - `full-runtime/dkgl/`: our own GLES 3.1 + EGL layer on deko3d, covering the 122 GL and 18 EGL calls the build uses. Files: `core` (memory, submission, EGL), `resources`, `program` (shaders.pak and uniform emulation), `draw`.
+  - Second NRO `lostkingdoms2-deko3d.nro`, target `lostkingdoms2-deko3d_nro` in `switch-runtime/CMakeLists.txt`. It links `deko3dd` (debug) for diagnostics. Switch back to `deko3d` once it is stable.
+  - Shaders are precompiled on the PC:
+    - Script: `scripts/deko3d_shaders.py <census.glsl> <out> [more...]`.
+    - Inputs: census for scales 1 to 3 (`shader-census` with `FB_EFB_SCALE`), host dump (`FB_DUMP_SHADERS`), and the console's `deko3d-missing/`.
+    - Output: `shaders.pak` with 192 shaders, uploaded to `switch/lostkingdoms2/deko3d/`.
+    - Rebuild with `tools/scripts-deko3d/pack4.sh`. It reads `private/deko3d-poc/{census-1,2,3.glsl,dump,missing}`.
+  - Measured on the console:
+    - Prewarm of 105 programs: **456 ms** (5.4 s with Mesa).
+    - 30 FPS in the scenes it could show.
+  - Problems already fixed:
+    - Shaders missing from the pack (overlay shader minified on one line, EFB scale, YUV presentation).
+    - Sampler cache keyed on padding bytes, which caused 1 FPS.
+    - Missing mip levels (`level_ok`).
+    - **GPU page fault**: loose uniform blocks were bound at 256 bytes but allocated smaller. The final fix in commit `30dd484` is uploaded and **NOT yet tested**.
+  - Orientation: `DkDeviceFlags_OriginLowerLeft`, GL winding without inversion, and **no** FlipY at present (confirmed on the console). Check that the floor and the back of the character's head now draw.
+
+## Next steps
+
+1. Pull the logs from the last test (`runtime.log` and the latest files in `logs/`). Look for `dkgl: deko3d ... GPU page fault`, `last operations` and `missing precompiled shader`.
+   - If a shader is missing: run `tools/scripts-deko3d/pull_missing.ps1`, then `pack4.sh`, then upload the pak.
+   - If a fault remains: the 64-operation trace shows what preceded it. The `Address:` line is the bad address.
+2. Have the user play 0.8.32 (Mesa) for a while to collect `shader-sources/`. Copy them to `private/deko3d-poc/missing/` (same `<stage>-<fnv1a64>.glsl` format) and rebuild the pak, so nothing is missing.
+3. Compare images against Mesa: missing floor, the back of the head, EFB copies, depth blit at 2x (`dkgl` doesn't support scaled depth blits).
+4. Performance: remove the conservative barriers (`DkBarrier_Full`/`Primitives` after copies and on every render-target switch), and go back to `deko3d` release.
+5. Later: uam on the console for unknown shaders (as SwitchWakerHD does, MPL-2.0 reference; ask before downloading). Then the option and packaging.
+
+## Reference
+
+- deko3d POC: `tools/deko3d-poc/`. Its result: 106 shaders in 72 ms.
+- Kit for other ports: `serenia/gc-switch-porting-kit/` (THP, ubershader with its console lesson, efb_scale, UI). Update it when deko3d works.
