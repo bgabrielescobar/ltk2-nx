@@ -1,0 +1,464 @@
+// dkgl core: device, memory, submission, descriptor tables, EGL. See dkgl_internal.hpp.
+#include "dkgl_context.hpp"
+
+#include <switch.h>
+
+#include <cstdarg>
+#include <cstring>
+
+namespace dkgl {
+namespace {
+constexpr uint32_t kCmdChunk = 1u << 20;          // command memory chunk
+constexpr uint32_t kRingSize = 48u << 20;         // transient uploads
+constexpr uint32_t kImageDescriptors = 8192, kSamplerDescriptors = 1024;
+
+struct Device {
+    DkDevice device = nullptr;
+    DkQueue queue = nullptr;
+    DkCmdBuf cmd = nullptr;
+    // Command memory chunks: reusable once their last submission completed.
+    struct Chunk { DkMemBlock mem; uint64_t seq; };
+    std::vector<Chunk> chunks;
+    int active_chunk = -1;
+    // Submissions.
+    uint64_t submitted = 0, completed = 0;
+    std::deque<std::pair<uint64_t, DkFence>> fences;
+    // Deferred frees.
+    std::deque<std::pair<uint64_t, std::pair<Heap*, Alloc>>> releases;
+    // Transient ring.
+    DkMemBlock ring = nullptr;
+    uint32_t ring_head = 0, ring_tail = 0;
+    bool ring_full_wrap = false;
+    std::deque<std::pair<uint64_t, uint32_t>> ring_marks; // (submission, end offset)
+    uint32_t ring_since_flush_start = 0;
+    // Descriptors.
+    DkMemBlock descriptors = nullptr; // images then samplers
+    uint32_t next_image_descriptor = 1; // 0 reserved
+    std::vector<uint32_t> free_image_descriptors;
+    std::map<std::string, uint32_t> sampler_cache;
+    bool descriptors_dirty = false;
+    // EGL.
+    bool initialized = false, context_created = false;
+    DkSwapchain swapchain = nullptr;
+    std::array<DkImage, 2> swap_images{};
+    Alloc swap_memory;
+    NWindow* window = nullptr;
+    bool want_depth = false;
+    bool current = false;
+    EGLint egl_error = EGL_SUCCESS;
+};
+Device g;
+Context* g_context = nullptr;
+
+void add_command_memory(void*, DkCmdBuf cmd, size_t min) {
+    if (min > kCmdChunk - 64) log("dkgl: command list larger than a chunk (%zu)\n", min);
+    // A retired chunk whose submission completed, else a new one.
+    for (unsigned i = 0; i < g.chunks.size(); ++i)
+        if (int(i) != g.active_chunk && done(g.chunks[i].seq)) {
+            g.active_chunk = int(i);
+            g.chunks[i].seq = recording_seq();
+            dkCmdBufAddMemory(cmd, g.chunks[i].mem, 0, kCmdChunk);
+            return;
+        }
+    DkMemBlockMaker m;
+    dkMemBlockMakerDefaults(&m, g.device, kCmdChunk);
+    m.flags = DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached;
+    g.chunks.push_back({dkMemBlockCreate(&m), recording_seq()});
+    g.active_chunk = int(g.chunks.size() - 1);
+    dkCmdBufAddMemory(cmd, g.chunks.back().mem, 0, kCmdChunk);
+}
+
+void debug_callback(void*, const char* context, DkResult result, const char* message) {
+    log("dkgl: deko3d %s result=%d %s\n", context ? context : "", int(result), message ? message : "");
+}
+
+void process_releases() {
+    while (!g.releases.empty() && done(g.releases.front().first)) {
+        g.releases.front().second.first->free(g.releases.front().second.second);
+        g.releases.pop_front();
+    }
+}
+
+bool create_device() {
+    if (g.device) return true;
+    DkDeviceMaker dm;
+    dkDeviceMakerDefaults(&dm);
+    dm.flags = DkDeviceFlags_DepthMinusOneToOne | DkDeviceFlags_OriginUpperLeft;
+    dm.cbDebug = debug_callback;
+    g.device = dkDeviceCreate(&dm);
+    if (!g.device) return false;
+    DkQueueMaker qm;
+    dkQueueMakerDefaults(&qm, g.device);
+    qm.flags = DkQueueFlags_Graphics | DkQueueFlags_Compute | DkQueueFlags_HighPrio;
+    qm.commandMemorySize = 4u << 20;
+    qm.flushThreshold = 256u << 10;
+    g.queue = dkQueueCreate(&qm);
+    DkCmdBufMaker cm;
+    dkCmdBufMakerDefaults(&cm, g.device);
+    cm.cbAddMem = add_command_memory;
+    g.cmd = dkCmdBufCreate(&cm);
+    DkMemBlockMaker m;
+    dkMemBlockMakerDefaults(&m, g.device, kRingSize);
+    m.flags = DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached;
+    g.ring = dkMemBlockCreate(&m);
+    const uint32_t descriptor_bytes = (kImageDescriptors + kSamplerDescriptors) * 32;
+    dkMemBlockMakerDefaults(&m, g.device, (descriptor_bytes + DK_MEMBLOCK_ALIGNMENT - 1) & ~(DK_MEMBLOCK_ALIGNMENT - 1));
+    m.flags = DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached | DkMemBlockFlags_ZeroFillInit;
+    g.descriptors = dkMemBlockCreate(&m);
+    g.descriptors_dirty = true;
+    log("dkgl: device ready (ring %u MiB, %u image / %u sampler descriptors)\n", kRingSize >> 20, kImageDescriptors, kSamplerDescriptors);
+    return true;
+}
+} // namespace
+
+void log(const char* fmt, ...) {
+    va_list a;
+    va_start(a, fmt);
+    std::vfprintf(stderr, fmt, a);
+    va_end(a);
+}
+
+Context& ctx() { return *g_context; }
+void mark_draw_target_dirty() { if (g_context) g_context->bound_target_generation = ~0u; }
+
+// ---------- heaps ----------
+Alloc Heap::alloc(uint32_t size, uint32_t align) {
+    size = (size + 255) & ~255u;
+    if (align < 256) align = 256;
+    for (int pass = 0; pass < 2; ++pass) {
+        for (auto& b : blocks_)
+            for (auto it = b.free.begin(); it != b.free.end(); ++it) {
+                const uint32_t start = (it->first + align - 1) & ~(align - 1);
+                if (start + size > it->first + it->second) continue;
+                const uint32_t free_start = it->first, free_size = it->second;
+                b.free.erase(it);
+                if (start > free_start) b.free[free_start] = start - free_start;
+                if (start + size < free_start + free_size) b.free[start + size] = free_start + free_size - (start + size);
+                Alloc a;
+                a.block = b.mem; a.offset = start; a.size = size;
+                a.cpu = (flags_ & DkMemBlockFlags_CpuAccessMask) ? static_cast<uint8_t*>(dkMemBlockGetCpuAddr(b.mem)) + start : nullptr;
+                a.gpu = dkMemBlockGetGpuAddr(b.mem) + start;
+                return a;
+            }
+        if (pass == 0) {
+            process_releases();
+            const uint32_t bytes = std::max(block_size_, (size + align + DK_MEMBLOCK_ALIGNMENT) & ~(DK_MEMBLOCK_ALIGNMENT - 1));
+            DkMemBlockMaker m;
+            dkMemBlockMakerDefaults(&m, g.device, bytes);
+            m.flags = flags_;
+            DkMemBlock mem = dkMemBlockCreate(&m);
+            if (!mem) { log("dkgl: out of GPU memory (%u bytes)\n", bytes); return {}; }
+            blocks_.push_back({mem, bytes, {{0u, bytes}}});
+        }
+    }
+    return {};
+}
+
+void Heap::free(const Alloc& a) {
+    for (auto& b : blocks_) {
+        if (b.mem != a.block) continue;
+        uint32_t start = a.offset, size = a.size;
+        auto next = b.free.lower_bound(start);
+        if (next != b.free.end() && start + size == next->first) { size += next->second; next = b.free.erase(next); }
+        if (next != b.free.begin()) {
+            auto prev = std::prev(next);
+            if (prev->first + prev->second == start) { prev->second += size; return; }
+        }
+        b.free[start] = size;
+        return;
+    }
+}
+
+void release_later(Heap& heap, const Alloc& a) {
+    if (a) g.releases.push_back({recording_seq(), {&heap, a}});
+}
+
+// ---------- submission ----------
+DkCmdBuf cmd() { return g.cmd; }
+uint64_t recording_seq() { return g.submitted + 1; }
+
+bool done(uint64_t seq) {
+    if (seq <= g.completed) return true;
+    if (seq > g.submitted) return false;
+    while (!g.fences.empty() && dkFenceWait(&g.fences.front().second, 0) == DkResult_Success) {
+        g.completed = g.fences.front().first;
+        g.fences.pop_front();
+    }
+    return seq <= g.completed;
+}
+
+uint64_t flush() {
+    const uint64_t seq = recording_seq();
+    DkCmdList list = dkCmdBufFinishList(g.cmd);
+    dkQueueSubmitCommands(g.queue, list);
+    DkFence fence{};
+    dkQueueSignalFence(g.queue, &fence, true);
+    dkQueueFlush(g.queue);
+    g.fences.push_back({seq, fence});
+    g.submitted = seq;
+    if (g.active_chunk >= 0) g.chunks[g.active_chunk].seq = seq + 1; // keeps recording into it
+    g.ring_marks.push_back({seq, g.ring_head});
+    process_releases();
+    return seq;
+}
+
+void wait(uint64_t seq) {
+    if (seq > g.submitted) flush();
+    while (!done(seq)) {
+        if (g.fences.empty()) break;
+        dkFenceWait(&g.fences.front().second, -1);
+    }
+}
+
+void finish() {
+    flush();
+    dkQueueWaitIdle(g.queue);
+    done(g.submitted);
+    g.completed = g.submitted;
+    g.fences.clear();
+    process_releases();
+}
+
+Alloc transient(uint32_t size, uint32_t align) {
+    if (align < 16) align = 16;
+    size = (size + 15) & ~15u;
+    if (size > kRingSize / 2) { log("dkgl: transient upload too large (%u)\n", size); return {}; }
+    for (int attempt = 0; attempt < 64; ++attempt) {
+        // Reclaim completed regions.
+        while (!g.ring_marks.empty() && done(g.ring_marks.front().first)) {
+            g.ring_tail = g.ring_marks.front().second;
+            g.ring_marks.pop_front();
+        }
+        const bool empty = g.ring_marks.empty() && g.ring_tail == g.ring_head && !g.ring_full_wrap;
+        uint32_t start = (g.ring_head + align - 1) & ~(align - 1);
+        bool fits = false;
+        if (empty) { fits = start + size <= kRingSize; if (!fits) { start = 0; fits = true; } }
+        else if (g.ring_head >= g.ring_tail) {
+            if (start + size <= kRingSize) fits = true;
+            else if (size < g.ring_tail) { start = 0; fits = true; }
+        } else fits = start + size < g.ring_tail;
+        if (fits) {
+            g.ring_head = start + size;
+            Alloc a;
+            a.block = g.ring; a.offset = start; a.size = size;
+            a.cpu = static_cast<uint8_t*>(dkMemBlockGetCpuAddr(g.ring)) + start;
+            a.gpu = dkMemBlockGetGpuAddr(g.ring) + start;
+            return a;
+        }
+        // Full: wait for the oldest submission (flushing what is recorded first).
+        if (g.ring_marks.empty()) flush();
+        else wait(g.ring_marks.front().first);
+    }
+    log("dkgl: transient ring exhausted\n");
+    return {};
+}
+
+// ---------- descriptors ----------
+uint32_t new_image_descriptor() {
+    if (!g.free_image_descriptors.empty()) { auto s = g.free_image_descriptors.back(); g.free_image_descriptors.pop_back(); return s; }
+    if (g.next_image_descriptor >= kImageDescriptors) { log("dkgl: image descriptors exhausted\n"); return 0; }
+    return g.next_image_descriptor++;
+}
+
+void write_image_descriptor(Texture& t) {
+    if (!t.descriptor) t.descriptor = new_image_descriptor();
+    DkImageView v;
+    dkImageViewDefaults(&v, &t.image);
+    auto* d = static_cast<DkImageDescriptor*>(dkMemBlockGetCpuAddr(g.descriptors)) + t.descriptor;
+    dkImageDescriptorInitialize(d, &v, false, false);
+    g.descriptors_dirty = true;
+}
+
+void free_image_descriptor_later(uint32_t slot) {
+    // Reused once the GPU no longer reads it (simple: after the next completed flush).
+    if (slot) g.free_image_descriptors.insert(g.free_image_descriptors.begin(), slot);
+}
+
+uint32_t sampler_descriptor(const DkSampler& s) {
+    std::string key(reinterpret_cast<const char*>(&s), sizeof s);
+    auto it = g.sampler_cache.find(key);
+    if (it != g.sampler_cache.end()) return it->second;
+    const uint32_t slot = uint32_t(g.sampler_cache.size());
+    if (slot >= kSamplerDescriptors) { log("dkgl: sampler descriptors exhausted\n"); return 0; }
+    auto* d = reinterpret_cast<DkSamplerDescriptor*>(static_cast<uint8_t*>(dkMemBlockGetCpuAddr(g.descriptors)) + kImageDescriptors * 32) + slot;
+    dkSamplerDescriptorInitialize(d, &s);
+    g.sampler_cache.emplace(std::move(key), slot);
+    g.descriptors_dirty = true;
+    return slot;
+}
+
+void bind_descriptor_sets() {
+    if (!g.descriptors_dirty) return;
+    const DkGpuAddr base = dkMemBlockGetGpuAddr(g.descriptors);
+    dkCmdBufBindImageDescriptorSet(g.cmd, base, kImageDescriptors);
+    dkCmdBufBindSamplerDescriptorSet(g.cmd, base + kImageDescriptors * 32, kSamplerDescriptors);
+    dkCmdBufBarrier(g.cmd, DkBarrier_None, DkInvalidateFlags_Descriptors);
+    g.descriptors_dirty = false;
+}
+
+DkDevice device() { return g.device; }
+
+// ---------- default framebuffer / swapchain ----------
+Heap& image_heap();
+void create_texture_storage(Texture& t, GLenum internal, uint32_t w, uint32_t h, uint32_t levels);
+void destroy_texture_storage(Texture& t);
+
+Texture* default_color() { return g_context ? g_context->back_color.get() : nullptr; }
+Texture* default_depth() { return g_context ? g_context->back_depth.get() : nullptr; }
+
+namespace {
+bool create_window_surface(NWindow* win) {
+    u32 w = 0, h = 0;
+    if (R_FAILED(nwindowGetDimensions(win, &w, &h)) || !w || !h) { w = 1280; h = 720; }
+    DkImageLayoutMaker lm;
+    dkImageLayoutMakerDefaults(&lm, g.device);
+    lm.flags = DkImageFlags_UsageRender | DkImageFlags_UsagePresent | DkImageFlags_Usage2DEngine;
+    lm.format = DkImageFormat_RGBA8_Unorm;
+    lm.dimensions[0] = w; lm.dimensions[1] = h;
+    DkImageLayout layout;
+    dkImageLayoutInitialize(&layout, &lm);
+    const uint32_t align = dkImageLayoutGetAlignment(&layout);
+    const uint32_t size = uint32_t((dkImageLayoutGetSize(&layout) + align - 1) & ~uint64_t(align - 1));
+    g.swap_memory = image_heap().alloc(size * 2, align);
+    if (!g.swap_memory) return false;
+    DkImage const* images[2];
+    for (unsigned i = 0; i < 2; ++i) {
+        dkImageInitialize(&g.swap_images[i], &layout, g.swap_memory.block, g.swap_memory.offset + i * size);
+        images[i] = &g.swap_images[i];
+    }
+    DkSwapchainMaker sm;
+    dkSwapchainMakerDefaults(&sm, g.device, win, images, 2);
+    g.swapchain = dkSwapchainCreate(&sm);
+    g.window = win;
+    auto& c = ctx();
+    c.back_color = std::make_unique<Texture>();
+    create_texture_storage(*c.back_color, GL_RGBA8, w, h, 1);
+    if (g.want_depth) {
+        c.back_depth = std::make_unique<Texture>();
+        create_texture_storage(*c.back_depth, GL_DEPTH24_STENCIL8, w, h, 1);
+    }
+    c.back_width = w; c.back_height = h;
+    mark_draw_target_dirty();
+    log("dkgl: window surface %ux%u depth=%d\n", w, h, int(g.want_depth));
+    return g.swapchain != nullptr;
+}
+
+void destroy_window_surface() {
+    finish();
+    if (g.swapchain) dkSwapchainDestroy(g.swapchain);
+    g.swapchain = nullptr;
+    if (g.swap_memory) image_heap().free(g.swap_memory);
+    g.swap_memory = {};
+    auto& c = ctx();
+    if (c.back_color) destroy_texture_storage(*c.back_color);
+    if (c.back_depth) destroy_texture_storage(*c.back_depth);
+    c.back_color.reset(); c.back_depth.reset();
+    mark_draw_target_dirty();
+}
+
+void present() {
+    if (!g.swapchain || !ctx().back_color) return;
+    auto& c = ctx();
+    const int slot = dkQueueAcquireImage(g.queue, g.swapchain);
+    DkImageView src = view_of(*c.back_color), dst;
+    dkImageViewDefaults(&dst, &g.swap_images[slot]);
+    DkImageRect r = {0, 0, 0, c.back_width, c.back_height, 1};
+    dkCmdBufBarrier(g.cmd, DkBarrier_Fragments, 0);
+    // Row 0 of GL's image is the bottom row: flip into the swapchain's top-down image.
+    dkCmdBufBlitImage(g.cmd, &src, &r, &dst, &r, DkBlitFlag_FlipY | DkBlitFlag_FilterNearest | DkBlitFlag_ModeBlit, 0);
+    dkCmdBufBarrier(g.cmd, DkBarrier_Fragments, 0);
+    flush();
+    dkQueuePresentImage(g.queue, g.swapchain, slot);
+    mark_draw_target_dirty();
+}
+} // namespace
+} // namespace dkgl
+
+using namespace dkgl;
+
+// ---------- EGL ----------
+extern "C" {
+EGLDisplay eglGetDisplay(EGLNativeDisplayType) { return reinterpret_cast<EGLDisplay>(1); }
+EGLDisplay eglGetPlatformDisplay(EGLenum, void*, const EGLAttrib*) { return reinterpret_cast<EGLDisplay>(1); }
+EGLBoolean eglInitialize(EGLDisplay, EGLint* major, EGLint* minor) {
+    if (major) *major = 1;
+    if (minor) *minor = 5;
+    if (!create_device()) { g.egl_error = EGL_NOT_INITIALIZED; return EGL_FALSE; }
+    g.initialized = true;
+    return EGL_TRUE;
+}
+EGLBoolean eglTerminate(EGLDisplay) { return EGL_TRUE; }
+EGLBoolean eglBindAPI(EGLenum api) { return api == EGL_OPENGL_ES_API; }
+EGLint eglGetError() { const EGLint e = g.egl_error; g.egl_error = EGL_SUCCESS; return e; }
+const char* eglQueryString(EGLDisplay, EGLint name) {
+    switch (name) {
+    case EGL_VENDOR: return "dkgl";
+    case EGL_VERSION: return "1.5 dkgl";
+    case EGL_CLIENT_APIS: return "OpenGL_ES";
+    default: return "";
+    }
+}
+EGLBoolean eglChooseConfig(EGLDisplay, const EGLint* attribs, EGLConfig* configs, EGLint size, EGLint* count) {
+    bool depth = false;
+    for (const EGLint* a = attribs; a && *a != EGL_NONE; a += 2)
+        if (a[0] == EGL_DEPTH_SIZE && a[1] > 0) depth = true;
+    g.want_depth = g.want_depth || depth;
+    if (configs && size > 0) configs[0] = reinterpret_cast<EGLConfig>(1);
+    if (count) *count = 1;
+    return EGL_TRUE;
+}
+EGLSurface eglCreateWindowSurface(EGLDisplay, EGLConfig, EGLNativeWindowType win, const EGLint*) {
+    if (!g_context) { g_context = new Context(); }
+    if (g.swapchain) destroy_window_surface();
+    if (!create_window_surface(reinterpret_cast<NWindow*>(win))) { g.egl_error = EGL_BAD_ALLOC; return EGL_NO_SURFACE; }
+    return reinterpret_cast<EGLSurface>(g.swapchain);
+}
+EGLSurface eglCreatePbufferSurface(EGLDisplay, EGLConfig, const EGLint*) { g.egl_error = EGL_BAD_MATCH; return EGL_NO_SURFACE; }
+EGLBoolean eglDestroySurface(EGLDisplay, EGLSurface s) {
+    if (s && s == reinterpret_cast<EGLSurface>(g.swapchain)) destroy_window_surface();
+    return EGL_TRUE;
+}
+EGLBoolean eglQuerySurface(EGLDisplay, EGLSurface, EGLint attribute, EGLint* value) {
+    if (!value || !g_context) return EGL_FALSE;
+    if (attribute == EGL_WIDTH) { *value = EGLint(ctx().back_width); return EGL_TRUE; }
+    if (attribute == EGL_HEIGHT) { *value = EGLint(ctx().back_height); return EGL_TRUE; }
+    return EGL_FALSE;
+}
+EGLContext eglCreateContext(EGLDisplay, EGLConfig, EGLContext share, const EGLint*) {
+    // One context: shared contexts (shader builder threads) are refused, so the renderer links itself.
+    if (share != EGL_NO_CONTEXT || g.context_created) { g.egl_error = EGL_BAD_MATCH; return EGL_NO_CONTEXT; }
+    if (!g_context) g_context = new Context();
+    g.context_created = true;
+    return reinterpret_cast<EGLContext>(g_context);
+}
+EGLBoolean eglDestroyContext(EGLDisplay, EGLContext) { return EGL_TRUE; }
+EGLBoolean eglMakeCurrent(EGLDisplay, EGLSurface draw, EGLSurface, EGLContext context) {
+    g.current = context != EGL_NO_CONTEXT;
+    if (g.current && draw != EGL_NO_SURFACE) mark_draw_target_dirty();
+    return EGL_TRUE;
+}
+EGLContext eglGetCurrentContext() { return g.current ? reinterpret_cast<EGLContext>(g_context) : EGL_NO_CONTEXT; }
+EGLDisplay eglGetCurrentDisplay() { return g.current ? reinterpret_cast<EGLDisplay>(1) : EGL_NO_DISPLAY; }
+EGLBoolean eglQueryContext(EGLDisplay, EGLContext, EGLint attribute, EGLint* value) {
+    if (value && attribute == EGL_CONFIG_ID) { *value = 1; return EGL_TRUE; }
+    return EGL_FALSE;
+}
+EGLBoolean eglSwapBuffers(EGLDisplay, EGLSurface) { present(); return EGL_TRUE; }
+EGLBoolean eglSwapInterval(EGLDisplay, EGLint) { return EGL_TRUE; }
+// Referenced by SDL2 (its video subsystem is not used with dkgl); defined so Mesa's libEGL is not linked.
+EGLBoolean eglGetConfigAttrib(EGLDisplay, EGLConfig, EGLint attribute, EGLint* value) {
+    if (!value) return EGL_FALSE;
+    switch (attribute) {
+    case EGL_RED_SIZE: case EGL_GREEN_SIZE: case EGL_BLUE_SIZE: case EGL_ALPHA_SIZE: *value = 8; break;
+    case EGL_DEPTH_SIZE: *value = 24; break;
+    case EGL_STENCIL_SIZE: *value = 8; break;
+    case EGL_CONFIG_ID: *value = 1; break;
+    default: *value = 0; break;
+    }
+    return EGL_TRUE;
+}
+__eglMustCastToProperFunctionPointerType eglGetProcAddress(const char*) { return nullptr; }
+EGLenum eglQueryAPI() { return EGL_OPENGL_ES_API; }
+EGLBoolean eglWaitGL() { return EGL_TRUE; }
+EGLBoolean eglWaitNative(EGLint) { return EGL_TRUE; }
+} // extern "C"

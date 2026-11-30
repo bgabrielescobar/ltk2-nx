@@ -79,3 +79,18 @@ target_link_libraries(lostkingdoms2-switch PRIVATE lk2_game starlet_gx_gles PkgC
 target_link_options(lostkingdoms2-switch PRIVATE -flto=4 "-Wl,-Map,${FB_PRIVATE}/lostkingdoms2-switch.map")
 nx_generate_nacp("${FB_PRIVATE}/lostkingdoms2-switch.nacp" NAME "Lost Kingdoms II" AUTHOR "Lost Kingdoms II Port" VERSION "0.8.31")
 nx_create_nro(lostkingdoms2-switch OUTPUT "${FB_PRIVATE}/lostkingdoms2-switch.nro" NACP "${FB_PRIVATE}/lostkingdoms2-switch.nacp" ICON "${CMAKE_CURRENT_SOURCE_DIR}/icon.jpg")
+
+# deko3d build (docs/DEKO3D.md): the same game with dkgl, the GLES/EGL subset on deko3d, in place of Mesa.
+file(GLOB dkgl_sources CONFIGURE_DEPENDS "${FB_ROOT}/full-runtime/dkgl/*.cpp")
+add_library(dkgl STATIC ${dkgl_sources})
+target_include_directories(dkgl PRIVATE $<TARGET_PROPERTY:PkgConfig::FB_GLES,INTERFACE_INCLUDE_DIRECTORIES> $<TARGET_PROPERTY:PkgConfig::FB_EGL,INTERFACE_INCLUDE_DIRECTORIES>)
+target_compile_options(dkgl PRIVATE -O2 -mcpu=cortex-a57+crc+crypto -mtune=cortex-a57 -Wall -Wno-unused-function)
+target_link_libraries(dkgl PUBLIC deko3d m)
+add_executable(lostkingdoms2-deko3d main.cpp ui/extra_overlay.cpp "${FB_ROOT}/full-runtime/log_archive.cpp")
+target_compile_definitions(lostkingdoms2-deko3d PRIVATE FB_DKGL=1)
+target_compile_options(lostkingdoms2-deko3d PRIVATE -O3 -mcpu=cortex-a57+crc+crypto -mtune=cortex-a57)
+target_include_directories(lostkingdoms2-deko3d PRIVATE $<TARGET_PROPERTY:PkgConfig::FB_GLES,INTERFACE_INCLUDE_DIRECTORIES> $<TARGET_PROPERTY:PkgConfig::FB_EGL,INTERFACE_INCLUDE_DIRECTORIES>)
+target_link_libraries(lostkingdoms2-deko3d PRIVATE lk2_game starlet_gx_gles dkgl PkgConfig::FB_SDL)
+target_link_options(lostkingdoms2-deko3d PRIVATE -flto=4 "-Wl,-Map,${FB_PRIVATE}/lostkingdoms2-deko3d.map")
+nx_generate_nacp("${FB_PRIVATE}/lostkingdoms2-deko3d.nacp" NAME "Lost Kingdoms II (deko3d)" AUTHOR "Lost Kingdoms II Port" VERSION "0.8.31")
+nx_create_nro(lostkingdoms2-deko3d OUTPUT "${FB_PRIVATE}/lostkingdoms2-deko3d.nro" NACP "${FB_PRIVATE}/lostkingdoms2-deko3d.nacp" ICON "${CMAKE_CURRENT_SOURCE_DIR}/icon.jpg")

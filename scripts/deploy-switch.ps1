@@ -24,6 +24,9 @@ param(
     [string]$Version,                 # p. ej. 0.8.7; vacio = la mas alta en private/release
     [switch]$FromBuild,               # sube private/switch-runtime/lostkingdoms2-switch.nro (sin empaquetar)
     [string]$NroPath,                 # con -FromBuild: otro NRO local (herramientas de prueba)
+    [string]$ExtraDir,                # carpeta local extra a subir (p. ej. private\deko3d-poc\pack)
+    [string]$ExtraTarget = "deko3d",  # carpeta destino dentro de switch/<AppFolder>
+    [switch]$ExtraFilter,             # solo .dksh y .refl
     [switch]$Build,                   # compila primero en WSL (implica -FromBuild)
     [switch]$PullLogs,                # trae los logs de la consola tras subir (o solo, con -NoUpload)
     [switch]$NoUpload,
@@ -214,6 +217,19 @@ if (-not $NoUpload) {
                 Send-File $patchDir $manifestFile (Join-Path $backup "patch")
                 Write-Host ("    parche: {0} archivos subidos, {1} sin cambios" -f $sent, $kept)
             }
+        }
+        # -ExtraDir <local> -ExtraTarget <carpeta>: sube los archivos de una carpeta local a
+        # switch/<AppFolder>/<carpeta> (p. ej. el paquete de shaders deko3d); salta los del mismo tamano.
+        if ($ExtraDir) {
+            $extraFolder = Get-OrCreateFolder $appDir $ExtraTarget
+            $present = @{}
+            foreach ($item in $extraFolder.Items()) { $present[$item.Name] = $item.Size }
+            $sentExtra = 0; $keptExtra = 0
+            Get-ChildItem $ExtraDir -File | Where-Object { $_.Extension -in ".dksh", ".refl" -or -not $ExtraFilter } | ForEach-Object {
+                if ($present.ContainsKey($_.Name) -and [int64]$present[$_.Name] -eq $_.Length) { $keptExtra++ }
+                else { Send-File $extraFolder $_.FullName (Join-Path $backup $ExtraTarget); $sentExtra++ }
+            }
+            Write-Host ("    {0}: {1} archivos subidos, {2} sin cambios" -f $ExtraTarget, $sentExtra, $keptExtra)
         }
     } finally {
         Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue

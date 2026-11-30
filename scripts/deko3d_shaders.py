@@ -97,9 +97,29 @@ def convert(source: str, stage: str, varyings: dict):
             pass
         at = last.end() + 1 if last else s.find("\n", s.find("#version")) + 1
         s = s[:at] + block + s[at:]
+    attributes = {int(m.group(1)): m.group(2) for m in
+                  re.finditer(r"layout\s*\(\s*location\s*=\s*(\d+)\s*\)\s*in\s+(?:(?:highp|mediump|lowp)\s+)?(\w+)\s+\w+\s*;", s)} if stage == "vert" else {}
+    blocks = {m.group(2): int(m.group(1)) for m in
+              re.finditer(r"layout\s*\(\s*std140\s*,\s*binding\s*=\s*(\d+)\s*\)\s*uniform\s+(\w+)\s*\{", s)}
     reflection = {"block_binding": binding if block_lines else None, "block_size": (offset + 15) // 16 * 16,
-                  "uniforms": members, "samplers": samplers}
+                  "uniforms": members, "samplers": samplers, "attributes": attributes, "blocks": blocks}
     return s, reflection
+
+
+def refl_text(r) -> str:
+    """The .refl file dkgl reads on the console (one record per line)."""
+    lines = []
+    if r["block_binding"] is not None:
+        lines.append(f"block {r['block_binding']} {r['block_size']}")
+    for name, u in r["uniforms"].items():
+        lines.append(f"u {name} {u['offset']} {u['type']} {u['count']} {u['stride']}")
+    for name, b in r["samplers"].items():
+        lines.append(f"s {name} {b}")
+    for loc, kind in sorted(r["attributes"].items()):
+        lines.append(f"a {loc} {kind}")
+    for name, b in r["blocks"].items():
+        lines.append(f"B {name} {b}")
+    return "\n".join(lines) + "\n"
 
 
 def main():
@@ -137,6 +157,7 @@ def main():
         converted, reflection = convert(text, stage, varyings)
         reflections[glsl.stem] = reflection
         glsl.write_text(converted, encoding="utf-8")
+        glsl.with_suffix(".refl").write_text(refl_text(reflection), encoding="utf-8", newline="\n")
         start = time.perf_counter()
         r = subprocess.run([UAM, "-s", stage, "-o", str(glsl.with_suffix(".dksh")), str(glsl)], capture_output=True, text=True)
         ms = (time.perf_counter() - start) * 1000
