@@ -176,6 +176,20 @@ def main():
         results.append({"stage": stage, "file": glsl.name, "ok": ok, "ms": round(ms, 1), "dksh_bytes": size,
                         "error": "" if ok else (r.stdout + r.stderr).strip()[:300]})
     (out / "results.json").write_text(json.dumps(results, indent=1), encoding="utf-8")
+    # shaders.pak: every .dksh and .refl in one file (one MTP upload instead of hundreds).
+    # "DKGLPAK1", u32 count, then per entry u16 name length, name, u32 offset, u32 size; data follows.
+    import struct
+    entries = sorted(p for p in out.iterdir() if p.suffix in (".dksh", ".refl"))
+    header = bytearray(b"DKGLPAK1" + struct.pack("<I", len(entries)))
+    index_size = len(header) + sum(2 + len(p.name.encode()) + 8 for p in entries)
+    blobs, offset = [], index_size
+    for p in entries:
+        data = p.read_bytes()
+        header += struct.pack("<H", len(p.name.encode())) + p.name.encode() + struct.pack("<II", offset, len(data))
+        blobs.append(data)
+        offset += len(data)
+    (out / "shaders.pak").write_bytes(bytes(header) + b"".join(blobs))
+    print(f"shaders.pak: {len(entries)} files, {offset} bytes")
     (out / "reflection.json").write_text(json.dumps({"varyings": varyings, "shaders": reflections}, indent=1), encoding="utf-8")
     for stage in ("vert", "frag"):
         rs = [r for r in results if r["stage"] == stage]

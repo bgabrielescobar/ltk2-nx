@@ -37,6 +37,46 @@ bool read_file(const std::string& path, std::string& out) {
     return ok;
 }
 
+// <pack directory>/shaders.pak (scripts/deko3d_shaders.py): read once; entries by file name.
+struct Pak {
+    bool loaded = false;
+    std::string data;
+    std::unordered_map<std::string, std::pair<uint32_t, uint32_t>> entries;
+};
+Pak& pak() {
+    static Pak p;
+    if (p.loaded) return p;
+    p.loaded = true;
+    if (!read_file(std::string(pack_directory()) + "/shaders.pak", p.data) || p.data.size() < 12 || p.data.compare(0, 8, "DKGLPAK1")) {
+        p.data.clear();
+        return p;
+    }
+    uint32_t count;
+    std::memcpy(&count, p.data.data() + 8, 4);
+    size_t at = 12;
+    for (uint32_t i = 0; i < count && at + 2 <= p.data.size(); ++i) {
+        uint16_t len;
+        std::memcpy(&len, p.data.data() + at, 2);
+        at += 2;
+        if (at + len + 8 > p.data.size()) break;
+        std::string name = p.data.substr(at, len);
+        at += len;
+        uint32_t offset, size;
+        std::memcpy(&offset, p.data.data() + at, 4);
+        std::memcpy(&size, p.data.data() + at + 4, 4);
+        at += 8;
+        if (size_t(offset) + size <= p.data.size()) p.entries[name] = {offset, size};
+    }
+    log("dkgl: shaders.pak with %zu files\n", p.entries.size());
+    return p;
+}
+bool read_shader_file(const std::string& name, std::string& out) {
+    Pak& p = pak();
+    auto it = p.entries.find(name);
+    if (it != p.entries.end()) { out = p.data.substr(it->second.first, it->second.second); return true; }
+    return read_file(std::string(pack_directory()) + "/" + name, out);
+}
+
 void parse_reflection(LoadedShader& s, const std::string& text) {
     size_t at = 0;
     while (at < text.size()) {
@@ -82,8 +122,7 @@ LoadedShader* load_shader(GLenum type, const std::string& source, std::string& e
     auto it = loaded.find(key);
     if (it != loaded.end()) return it->second.get();
     std::string code, reflection;
-    const std::string base = std::string(pack_directory()) + "/" + key;
-    if (!read_file(base + ".dksh", code) || !read_file(base + ".refl", reflection)) {
+    if (!read_shader_file(std::string(key) + ".dksh", code) || !read_shader_file(std::string(key) + ".refl", reflection)) {
         save_missing(key, source);
         error = std::string("dkgl: missing precompiled shader ") + key + " (source saved to deko3d-missing/)";
         return nullptr;
