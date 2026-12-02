@@ -16,7 +16,10 @@ for name,relative in [('card','card/card.cpp'),('format','card/format.cpp'),('im
     text=original.decode().replace('\r\n','\n')
     text='#include "fs_compat.h"\n'+text
     text=text.replace(' | O_CLOEXEC','')
-    text=text.replace('::pread(', '::fb_switch_pread(').replace(' = pread(', ' = fb_switch_pread(')
+    if name=='image':
+        text=text.replace('::pread(', '::fb_switch_disc_pread(').replace(' = pread(', ' = fb_switch_disc_pread(')
+    else:
+        text=text.replace('::pread(', '::fb_switch_pread(').replace(' = pread(', ' = fb_switch_pread(')
     text=text.replace('local.tm_gmtoff','fb_switch_utc_offset(now)')
     if name=='card':
         text=once(text,'    if (!error && std::rename(temporary.c_str(), path.c_str()) != 0) error = errno;',

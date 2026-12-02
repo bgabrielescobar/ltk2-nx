@@ -46,6 +46,9 @@ extern "C" unsigned long long fb_gx_cylindrical_count();
 extern "C" void fb_gx_shared_program_stats(unsigned long long* out);
 extern "C" void fb_gx_texture_stats(std::uint64_t* out);
 extern "C" void fb_thp_stats(unsigned long long* out);
+extern "C" void fb_efb_resolve_stats(unsigned long long* out);
+extern "C" volatile std::uint8_t fb_native_hle_enabled;
+extern "C" std::uint64_t fb_native_hle_calls[11];
 // 0.8.21: shader builder threads run on cores 1-2 (GX and GL threads), below their priority,
 // never on core 0 with the guest; overrides the weak no-op in program_pool.cpp.
 extern "C" void fb_builder_thread_start(unsigned) {
@@ -150,10 +153,10 @@ static std::atomic<int> load_text_index{-1};
 static fb::CpuClock gpu_clock(PcvModuleId_GPU, PcvModule_GPU);
 static constexpr u32 kGpuBoostHz = 768000000u;
 static void apply_gpu_boost() {
-    const bool want = fb::extra_options().gpu_boost;
+    const bool want = access("sdmc:/switch/lostkingdoms2/normal-clock.flag", F_OK) != 0;
     if (want && gpu_clock.state() == fb::CpuClock::State::off) {
         const auto state = gpu_clock.open(kGpuBoostHz);
-        gcrt::log("GPU_CLOCK request=768MHz state=%s before=%uMHz now=%uMHz\n", fb::CpuClock::name(state),
+        gcrt::log("GPU_CLOCK request=768MHz state=%s before=%uMHz now=%uMHz (normal-clock.flag disables)\n", fb::CpuClock::name(state),
             unsigned(gpu_clock.original() / 1000000), unsigned(gpu_clock.current() / 1000000));
         if (state != fb::CpuClock::State::applied && state != fb::CpuClock::State::failed) gpu_clock.close();
     } else if (!want && gpu_clock.state() != fb::CpuClock::State::off) {
@@ -242,8 +245,8 @@ static void stop_gl_worker() {
 static std::atomic<float> visible_fps{0.0f};
 static bool config_save_error=false;
 static bool suppress_game_input=false;
-static bool auto_start_cancelled=false;
-static uint64_t boot_input_ns=0;
+static bool restart_requested=false;
+static std::string nro_path="sdmc:/switch/lostkingdoms2/lostkingdoms2-switch.nro";
 static uint64_t last_retrace_field=0;
 static std::vector<fb::SaveCandidate> import_candidates;
 static std::string pending_import;
@@ -268,7 +271,10 @@ static std::atomic<bool> log_flush_wanted{false}, log_flush_running{false};
 static void log_flush_main(void*) {
     while (log_flush_running.load(std::memory_order_acquire)) {
         svcSleepThread(50000000ull);
-        if (log_flush_wanted.exchange(false, std::memory_order_acq_rel)) std::fflush(stdout);
+        if (log_flush_wanted.exchange(false, std::memory_order_acq_rel)) {
+            std::fflush(stdout);
+            std::fflush(stderr);
+        }
     }
 }
 static void start_log_flush_thread() {
@@ -329,11 +335,26 @@ static void perform_shutdown() {
     }
     gcrt::memory_cards_flush();
     gcrt::log("EXIT_STAGE card_flush=returned\n");
+    gcrt::log("NATIVE_HLE enabled=%u mtx_concat=%llu mtx_inv=%llu sin=%llu cos=%llu memmove=%llu memset=%llu mtx_id=%llu mtx_vec=%llu mtx_vec_sr=%llu vec_norm=%llu vec_mag=%llu\n",
+        unsigned(fb_native_hle_enabled),
+        (unsigned long long)fb_native_hle_calls[0], (unsigned long long)fb_native_hle_calls[1],
+        (unsigned long long)fb_native_hle_calls[2], (unsigned long long)fb_native_hle_calls[3],
+        (unsigned long long)fb_native_hle_calls[4], (unsigned long long)fb_native_hle_calls[5],
+        (unsigned long long)fb_native_hle_calls[6], (unsigned long long)fb_native_hle_calls[7],
+        (unsigned long long)fb_native_hle_calls[8], (unsigned long long)fb_native_hle_calls[9],
+        (unsigned long long)fb_native_hle_calls[10]);
+    {
+        unsigned long long dc[3] = {};
+        fb_disc_cache_stats(dc);
+        gcrt::log("DISC_CACHE hits=%llu misses=%llu read_KiB=%.0f\n", dc[0], dc[1], double(dc[2]) / 1024.0);
+    }
     if (profiling_enabled) {
         pc_sampler.stop();
         pc_sampler.report([](const char* f, auto... a) { gcrt::log(f, a...); }, 25, false);
-        gcrt::log("PROF_DUMP path=sdmc:/switch/lostkingdoms2/logs/profile-pcs.txt ok=%d\n",
-            pc_sampler.dump("sdmc:/switch/lostkingdoms2/logs/profile-pcs.txt"));
+        mkdir("sdmc:/switch/lostkingdoms2/logs", 0777);
+        const bool dumped = pc_sampler.dump("sdmc:/switch/lostkingdoms2/logs/profile-pcs.txt");
+        fb_switch_commit_folder("sdmc:/switch/lostkingdoms2/logs");
+        gcrt::log("PROF_DUMP path=sdmc:/switch/lostkingdoms2/logs/profile-pcs.txt ok=%d\n", dumped);
     }
     sync_runtime_log();
     gcrt::events_stop();
@@ -379,9 +400,11 @@ static void perform_shutdown() {
         nwindowReleaseBuffers(nwindowGetDefault());
         nwindowSetDimensions(nwindowGetDefault(), 1280, 720);
     }
+    if (status != 0) restart_requested = false;
     gcrt::log("EXIT_RESULT status=%d reason=%s message=%s\n",status,reason.c_str(),final_message.c_str());
     sync_runtime_log();
     fb_switch_commit_folder(app_dir);
+    if (restart_requested) return;
     if (status != 0 || had_import) {
         consoleInit(nullptr);
         if (saved_stdout >= 0) dup2(saved_stdout, fileno(stdout));
@@ -479,20 +502,17 @@ static gcrt::PadState controller(int port) {
     if (extra_menu.open()) return result;
     if (port == 0 && suppress_game_input) { if (padGetButtons(&p)) return result; suppress_game_input = false; }
     const u64 buttons = padGetButtons(&p);
-    if (port == 0 && buttons) auto_start_cancelled = true;
     const struct { u64 nx; unsigned gc; } mapping[] = {
         {HidNpadButton_Left, 0}, {HidNpadButton_Right, 1}, {HidNpadButton_Down, 2}, {HidNpadButton_Up, 3},
         {HidNpadButton_ZL | HidNpadButton_ZR, 4}, {HidNpadButton_R, 5}, {HidNpadButton_L, 6},
         {HidNpadButton_A, 8}, {HidNpadButton_B, 9}, {HidNpadButton_X, 10}, {HidNpadButton_Y, 11}, {HidNpadButton_Plus, 12}};
     for (const auto& entry : mapping) if (buttons & entry.nx) result.buttons |= 1u << entry.gc;
-    if (port == 0 && fb::extra_options().fast_start && !auto_start_cancelled && boot_input_ns) {
-        const auto elapsed = (real_ns() - boot_input_ns) / 1000000;
-        if (elapsed >= 1000 && elapsed < 20000 && elapsed % 1000 < 180) result.buttons |= 1u << 12;
-    }
     const auto left = padGetStickPos(&p, 0), right = padGetStickPos(&p, 1);
     auto axis = [](s32 value) { return static_cast<uint8_t>(std::clamp((int(value) + 32768) >> 8, 0, 255)); };
     result.stick_x = axis(left.x); result.stick_y = axis(left.y);
-    result.cstick_x = axis(right.x); result.cstick_y = axis(right.y);
+    const auto& eo = fb::extra_options();
+    result.cstick_x = eo.invert_cam_x ? uint8_t(255 - axis(right.x)) : axis(right.x);
+    result.cstick_y = eo.invert_cam_y ? uint8_t(255 - axis(right.y)) : axis(right.y);
     result.trigger_l = (buttons & HidNpadButton_L) ? 255 : 0;
     result.trigger_r = (buttons & HidNpadButton_R) ? 255 : 0;
     return result;
@@ -546,10 +566,17 @@ static void runtime_main(void*) {
             "sdmc:/switch/lostkingdoms2/logs",real_ns(),fb_switch_commit_folder);
         if (!std::freopen("sdmc:/switch/lostkingdoms2/runtime.log", archive.error?"a":"w", stdout)) std::exit(1);
         dup2(fileno(stdout), fileno(stderr));
-        // Full buffering: each line was its own SD write from the guest thread (~4% of its
-        // time in the 0.8.3 profile). Flushed after every PERF report and on every exit path.
+        // Full buffering for stdout AND stderr: unbuffered stderr caused ~150 synchronous SD IPC
+        // writes per DKGL_PERF line on Core 2 (~115-143 ms freeze every 2 s). Flushed by background thread.
         static char log_buffer[64 * 1024];
+        static char err_buffer[16 * 1024];
         setvbuf(stdout, log_buffer, _IOFBF, sizeof log_buffer);
+        setvbuf(stderr, err_buffer, _IOFBF, sizeof err_buffer);
+        if (access("sdmc:/switch/lostkingdoms2/unbuffered-dkgl-log.flag", F_OK) == 0) setenv("DKGL_SYNC_LOG", "1", 1);
+        if (access("sdmc:/switch/lostkingdoms2/exact-depth-blit.flag", F_OK) == 0) setenv("FB_DEPTH_RESOLVE_BLIT", "1", 1);
+        if (access("sdmc:/switch/lostkingdoms2/exact-efb-dirty.flag", F_OK) == 0) setenv("FB_EFB_EXACT_DIRTY", "1", 1);
+        if (access("sdmc:/switch/lostkingdoms2/full-efb-resolve.flag", F_OK) == 0) setenv("FB_EFB_FULL_RESOLVE", "1", 1);
+        if (access("sdmc:/switch/lostkingdoms2/no-disc-cache.flag", F_OK) == 0) setenv("FB_NO_DISC_CACHE", "1", 1);
         start_log_flush_thread();
         padConfigureInput(4, HidNpadStyleSet_NpadStandard);
         padInitializeDefault(&pads[0]);
@@ -558,8 +585,10 @@ static void runtime_main(void*) {
         padInitialize(&pads[3], HidNpadIdType_No4);
         for (int i = 0; i < 4; ++i) padUpdate(&pads[i]);
         fb_si_rumble_callback = apply_rumble;
-        gcrt::log("Lost Kingdoms II native port 0.8.34\n");
-        gcrt::log("BUILD inline_guest_access=1 gx_wake_on_wait=1 pc_sampler=2 shader_list_merge=1 exit_hold_ms=1500 deferred_efb=1 log_buffered=1 cheats=1 range_bias=approximate audio_drc=2pct audio_ring=fade5ms_resume60ms_drain6pct gpu_boost_option=1 skip_rejected=1 cylindrical=approximate shared_programs=1 program_limit=4096 disc_patch=1 language_option=1 texture_stats=1 async_shaders=opt-in system_load=1 thp_native=1 anisotropy=1 ui=roboto efb_scale=option efb_snapshots=1 prewarm_duplicates=0 efb_margin=64x2 log_flush_thread=1 log_line_flush=0 profiler=opt-in\n");
+        fb_native_hle_enabled = access("sdmc:/switch/lostkingdoms2/no-native-hle.flag", F_OK) == 0 ? 0 : 1;
+        const bool want_profiler = access("sdmc:/switch/lostkingdoms2/profile.flag", F_OK) == 0;
+        gcrt::log("Lost Kingdoms II native port 0.8.45\n");
+        gcrt::log("BUILD inline_guest_access=1 gx_wake_on_wait=1 pc_sampler=2 shader_list_merge=1 exit_hold_ms=1500 deferred_efb=1 log_buffered=1 cheats=1 range_bias=approximate audio_drc=2pct audio_ring=fade5ms_resume60ms_drain6pct gpu_boost_option=0 gpu_clock_auto=1 skip_rejected=1 cylindrical=approximate shared_programs=1 program_limit=4096 disc_patch=1 language_option=1 texture_stats=1 async_shaders=opt-in system_load=1 thp_native=1 anisotropy=1 ui=roboto efb_scale=option efb_snapshots=1 prewarm_duplicates=0 efb_margin=64x2 log_flush_thread=1 log_line_flush=0 profiler_requested=%d dkgl_log_buffered=1 depth_resolve_shader=1 menu_v2=1 fsr1_fixed=1 gpu_queue_fixed=2 auto_restart=1 ram_sbrk=1 dkgl_teardown=1 native_hle=%u dkgl_tl_check=1 efb_dirty_exact=1 controls_menu=1 psq_fast=1 wgp_inline=1 disc_cache_4m=1 native_hle_v2=1 frame_pacing=hw_swap2 log_flush_30s=1 efb_subrect_resolve=1 dkgl_vbo_cache=1\n", int(want_profiler), unsigned(fb_native_hle_enabled));
         gcrt::log("LOG_ARCHIVE previous=%s error=%d append=%d\n",archive.path.c_str(),archive.error,archive.error!=0);
     }
     const auto applet_type = appletGetAppletType();
@@ -574,6 +603,11 @@ static void runtime_main(void*) {
     SDL_PauseAudioDevice(audio_device, 0);
     if(fb_switch_recover_file(settings_path)!=0)finish(1,"Cannot recover previous Extra settings. See runtime.log.","settings-recovery");
     fb::load_extra_options(settings_path);
+    fb::extra_options().quality = 3;
+    fb::extra_options().gpu_frames = 2;
+    fb::extra_options().fast_start = false;
+    fb_present_quality = 3;
+    extra_menu.capture_boot();
 #ifndef FB_DKGL
     // 0.8.32: the Mesa build saves every shader source it creates (shader_dump.cpp) so the deko3d
     // build's precompiled pack covers everything this console draws (docs/DEKO3D.md).
@@ -628,8 +662,8 @@ static void runtime_main(void*) {
     {
         const unsigned scale = fb::extra_options().internal_scale;
         setenv("FB_EFB_SCALE", std::to_string(scale < 1 ? 1 : scale > 3 ? 3 : scale).c_str(), 1);
-        gcrt::log("EFB_SCALE %ux (%ux%u internal; Extra > Video > Resolucion interna, applies at start)\n",
-            scale, 640 * scale, 528 * scale);
+        gcrt::log("EFB_SCALE %ux (%ux%u internal; Extra > Video > Resolucion 3D, applies at start)\n",
+            scale, 640 * scale, 480 * scale);
     }
     // 0.8.29: fragment ubershader (Extra > Video > Shaders), read when programs are planned:
     // a new TEV setup reuses the program linked for its vertex program instead of compiling.
@@ -675,20 +709,32 @@ static void runtime_main(void*) {
         gcrt::log("ANISOTROPY max=%d selected=%u applied=%d\n", max_anisotropy, fb::extra_options().anisotropy, fb_gx_anisotropy);
     }
     system_load.start();
-    if (!fb::extra_options().gpu_boost) gcrt::log("GPU_CLOCK request=none (Extra > Video > Reloj GPU)\n");
-    renderer->gpu.set_swap([] {
+    const bool hw_frame_pacing = access("sdmc:/switch/lostkingdoms2/no-frame-pacing.flag", F_OK) != 0;
+    gcrt::log("FRAME_PACING mode=%s (no-frame-pacing.flag disables)\n", hw_frame_pacing ? "hw_swap2" : "legacy_60hz");
+    if (gpu_clock.state() == fb::CpuClock::State::off) gcrt::log("GPU_CLOCK request=none (normal-clock.flag)\n");
+    renderer->gpu.set_swap([hw_frame_pacing] {
         static uint64_t next_swap_ns=0;
+        static int active_swap_interval=-1;
         const auto now=real_ns();
         bool menu_is_open = false;
         {
             std::lock_guard<std::mutex> lock(extra_menu_mutex);
             menu_is_open = extra_menu.open();
-            const auto interval=1000000000ull/(menu_is_open?60:fb::extra_options().fps_limit);
-            if(next_swap_ns>now&&next_swap_ns-now<interval){
-                svcSleepThread(next_swap_ns-now);
-                if(!menu_is_open)limiter_sleep_us.fetch_add((next_swap_ns-now)/1000, std::memory_order_relaxed);
+            const int want_interval = (hw_frame_pacing && !menu_is_open) ? 2 : 1;
+            if (want_interval != active_swap_interval) {
+                eglSwapInterval(display, want_interval);
+                active_swap_interval = want_interval;
             }
-            next_swap_ns=real_ns()+interval;
+            if (!hw_frame_pacing || menu_is_open) {
+                const auto interval=1000000000ull/(menu_is_open?60:fb::extra_options().fps_limit);
+                if(next_swap_ns>now&&next_swap_ns-now<interval){
+                    svcSleepThread(next_swap_ns-now);
+                    if(!menu_is_open)limiter_sleep_us.fetch_add((next_swap_ns-now)/1000, std::memory_order_relaxed);
+                }
+                next_swap_ns=real_ns()+interval;
+            } else {
+                next_swap_ns = 0;
+            }
             const int load_index=load_text_index.load(std::memory_order_acquire);
             extra_overlay->render(extra_menu,visible_fps.load(std::memory_order_relaxed),output_width,output_height,config_save_error,
                 load_index>=0?load_text[load_index]:nullptr);
@@ -743,7 +789,6 @@ static void run_guest_boot(SwitchRenderer* renderer, bool strict_textures, bool 
         { std::lock_guard<std::mutex> lock(extra_menu_mutex); extra_menu.input(open_buttons); }
         if(extra_menu.open()){
             stop_all_rumble();
-            auto_start_cancelled=true;
             fb_pause_guest_clock(real_ns());audio_ring.request_clear(); // fades out, then waits for a new cushion
             fb_force_presentation=1;
             while(extra_menu.open()){
@@ -758,8 +803,6 @@ static void run_guest_boot(SwitchRenderer* renderer, bool strict_textures, bool 
                     save_menu_options();
                     apply_gpu_boost();
                     apply_anisotropy();
-                    const unsigned want_frames = fb::extra_options().gpu_frames;
-                    gcrt::gx_call([renderer, want_frames] { renderer->gpu.set_frames_in_flight(want_frames); });
                 }
                 if(extra_menu.screen()!=before_screen)gcrt::log("EXTRA_EVENT screen=%u selected=%u\n",unsigned(extra_menu.screen()),extra_menu.selected_import());
                 if(before_screen==fb::ExtraScreen::imports&&extra_menu.screen()==fb::ExtraScreen::confirm_import)
@@ -776,6 +819,14 @@ static void run_guest_boot(SwitchRenderer* renderer, bool strict_textures, bool 
                     gcrt::log("SAVE_IMPORT stage=confirmed source=%s\n",pending_import.c_str());
                     finish(0,"Importing save.","import-request");
                 }
+                if(action==fb::ExtraAction::restart_app){
+                    save_menu_options();
+                    restart_requested=true;
+                    gcrt::log("RESTART_REQUEST internal_scale=%u spanish=%d\n",
+                        fb::extra_options().internal_scale,fb::extra_options().spanish);
+                    finish(0,"Reiniciando para aplicar cambios...","settings-restart");
+                }
+                if(!extra_menu.open())break;
                 int width,height;size_t stride;
                 if(xfb&&gcrt::xfb_info(xfb,width,height,stride)){
                     sg::FramebufferView frozen{{gcrt::phys(xfb),(height-1)*stride+width*2},unsigned(width),unsigned(height),stride};
@@ -845,16 +896,15 @@ static void run_guest_boot(SwitchRenderer* renderer, bool strict_textures, bool 
         if (now_us - last_us >= 2000000) {
             static unsigned perf_reports = 0;
             if (profiling_enabled && ++perf_reports % 5 == 0) pc_sampler.report([](const char* f, auto... a) { gcrt::log(f, a...); }, 12, true);
-            fb::RendererTiming timing{};
-            sg::GlesStats gles{};
-            gcrt::GxStats stats{};
+            // Non-blocking diagnostic snapshot (0.8.36): calling gx_call() here drained Core 1
+            // and Core 2 every 2 s, causing a 130-168 ms hitch every 2 seconds on Switch.
+            const gcrt::GxStats stats = gcrt::gx_stats();
+            const fb::RendererTiming timing = renderer->timing();
+            const sg::GlesStats gles = renderer->gpu.stats();
             starlet::gx::GlesProgramBuilderStats builder{};
-            gcrt::gx_call([&] {
-                stats = gcrt::gx_stats();
-                timing = renderer->timing();
-                gles = renderer->gpu.stats();
-                builder = renderer->gpu.program_builder();
-            });
+            if (std::getenv("FB_ASYNC_SHADERS")) {
+                gcrt::gx_call([&] { builder = renderer->gpu.program_builder(); });
+            }
             if (builder.running) {
                 static std::size_t last_built = 0, last_requested = 0;
                 if (builder.built != last_built || builder.requested != last_requested || builder.pending)
@@ -955,6 +1005,15 @@ static void run_guest_boot(SwitchRenderer* renderer, bool strict_textures, bool 
                     (unsigned long long)(sync.forced_tokens - last_sync.forced_tokens));
                 last_sync = sync;
                 for (int i = 0; i < 6; ++i) last_efb[i] = efb[i];
+                if (fb::extra_options().internal_scale > 1) {
+                    static unsigned long long last_res[4] = {};
+                    unsigned long long res[4] = {};
+                    fb_efb_resolve_stats(res);
+                    if (res[0] != last_res[0] || res[1] != last_res[1] || res[2] != last_res[2] || res[3] != last_res[3])
+                        gcrt::log("EFB_RESOLVES color=%llu depth=%llu skipped_marks=%llu subrect=%llu\n",
+                            res[0] - last_res[0], res[1] - last_res[1], res[2] - last_res[2], res[3] - last_res[3]);
+                    last_res[0] = res[0]; last_res[1] = res[1]; last_res[2] = res[2]; last_res[3] = res[3];
+                }
             }
             {
                 const auto& o = fb::extra_options();
@@ -1019,24 +1078,33 @@ static void run_guest_boot(SwitchRenderer* renderer, bool strict_textures, bool 
                 }
                 for (int i = 0; i < 66; ++i) last_tex[i] = tex[i];
             }
-            // The log is fully buffered; the flush thread writes it (one SD write per report).
-            request_log_flush();
+            // Flush stdout every 30 s (15 reports, ~22 KiB < 64 KiB buffer) instead of every 2 s:
+            // fflush(stdout) holds newlib's _flockfile(stdout) during ~20 ms SD fsFileWrite IPC,
+            // which blocked Core 2's DKGL_PERF fwrite (causing 33.3 + 20.1 = 53.4 ms hitch every 2 s).
+            static unsigned flush_tick = 0;
+            static const bool flush_every_2s = access("sdmc:/switch/lostkingdoms2/flush-every-2s.flag", F_OK) == 0;
+            if (flush_every_2s || (++flush_tick % 15u == 0u)) request_log_flush();
         }
     };
     std::string error;
-    // Diagnostic only (it pauses three threads 200 times a second): opt-in since 0.8.7.
+    // Diagnostic only (pauses 3 threads 200 times/s): opt-in via profile.flag.
     profiling_enabled=access("sdmc:/switch/lostkingdoms2/profile.flag",F_OK)==0;
     if(profiling_enabled)
         gcrt::log("PROF_SAMPLER started=%d interval_us=5000 core=2 threads=guest,gx,gl (profile.flag enables)\n",pc_sampler.start(5000,2));
     else gcrt::log("PROF_SAMPLER disabled (create profile.flag to measure)\n");
-    boot_input_ns=real_ns();
     try { gcrt::boot(options, error); }
     catch (const std::exception& e) { gcrt::log("Rejected runtime/graphics operation: %s\n", e.what()); finish(1, "Unsupported operation. See runtime.log.","runtime-exception"); }
     gcrt::log("Boot returned: %s\n", error.c_str());
     finish(1, "Boot failed. See runtime.log (game.rvz must be in sdmc:/switch/lostkingdoms2/).","boot-returned");
 }
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc > 0 && argv && argv[0]) {
+        std::string path(argv[0]);
+        if (path.starts_with("/") && path.ends_with(".nro")) path = "sdmc:" + path;
+        if (path.starts_with("sdmc:/") && path.ends_with(".nro") && path.find('"') == std::string::npos)
+            nro_path = std::move(path);
+    }
     Thread thread;
     Result rc = threadCreate(&thread, runtime_main, nullptr, nullptr, 4 * 1024 * 1024, 0x2c, -2);
     if (R_FAILED(rc)) return 1;
@@ -1044,5 +1112,12 @@ int main() {
     if (R_FAILED(rc)) { threadClose(&thread); return 1; }
     threadWaitForExit(&thread);
     threadClose(&thread);
+    if (restart_requested) {
+        const std::string args = "\"" + nro_path + "\"";
+        const Result next_rc = envSetNextLoad(nro_path.c_str(), args.c_str());
+        gcrt::log("SETTINGS_RELAUNCH rc=%08x path=%s\n", next_rc, nro_path.c_str());
+        std::fflush(nullptr);
+        if (R_FAILED(next_rc)) return 1;
+    }
     return 0;
 }

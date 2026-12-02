@@ -170,6 +170,15 @@ GC_ACCESS_INLINE void gc_st32(uint8_t* m, uint32_t ea, uint32_t v) {
         memcpy(m + physical, &h, 4);
         return;
     }
+    if (__builtin_expect(ea == 0xCC008000u, 1)) {
+        uint32_t f = gc_gp.fill;
+        uint32_t be = __builtin_bswap32(v);
+        memcpy(gc_gp.bytes + f, &be, 4);
+        f += 4u;
+        gc_gp.fill = f;
+        if (GC_UNLIKELY(f >= GC_GATHER_BATCH)) gc_gather_burst();
+        return;
+    }
     gc_st32_slow(m, ea, v);
 }
 GC_ACCESS_COLD void gc_st16_slow(uint8_t* m, uint32_t ea, uint32_t v) {
@@ -185,6 +194,15 @@ GC_ACCESS_INLINE void gc_st16(uint8_t* m, uint32_t ea, uint32_t v) {
         fb_memory_cpu_touch_phys(physical, 2, 1);
         uint16_t h = __builtin_bswap16((uint16_t)v);
         memcpy(m + physical, &h, 2);
+        return;
+    }
+    if (__builtin_expect(ea == 0xCC008000u, 1)) {
+        uint32_t f = gc_gp.fill;
+        uint16_t be = __builtin_bswap16((uint16_t)v);
+        memcpy(gc_gp.bytes + f, &be, 2);
+        f += 2u;
+        gc_gp.fill = f;
+        if (GC_UNLIKELY(f >= GC_GATHER_BATCH)) gc_gather_burst();
         return;
     }
     gc_st16_slow(m, ea, v);
@@ -204,6 +222,14 @@ GC_ACCESS_INLINE void gc_st8(uint8_t* m, uint32_t ea, uint32_t v) {
         memcpy(m + physical, &h, 1);
         return;
     }
+    if (__builtin_expect(ea == 0xCC008000u, 1)) {
+        uint32_t f = gc_gp.fill;
+        gc_gp.bytes[f] = (uint8_t)v;
+        f += 1u;
+        gc_gp.fill = f;
+        if (GC_UNLIKELY(f >= GC_GATHER_BATCH)) gc_gather_burst();
+        return;
+    }
     gc_st8_slow(m, ea, v);
 }
 GC_ACCESS_COLD void gc_st64_slow(uint8_t* m, uint32_t ea, uint64_t v) {
@@ -221,16 +247,69 @@ GC_ACCESS_INLINE void gc_st64(uint8_t* m, uint32_t ea, uint64_t v) {
         memcpy(m + physical, &h, 8);
         return;
     }
+    if (__builtin_expect(ea == 0xCC008000u, 1)) {
+        uint32_t f = gc_gp.fill;
+        uint64_t be = __builtin_bswap64(v);
+        memcpy(gc_gp.bytes + f, &be, 8);
+        f += 8u;
+        gc_gp.fill = f;
+        if (GC_UNLIKELY(f >= GC_GATHER_BATCH)) gc_gather_burst();
+        return;
+    }
     gc_st64_slow(m, ea, v);
 }''')
     header = once(header, "memset(m + ea, 0, 32);", "memset(fb_guest_write(m, ea, 32), 0, 32);")
     header = once(header,
-        '''    if (type == 0) {
+        '''static inline void gc_psq_l(gc_ctx* c, uint8_t* m, uint32_t ea, uint32_t w, uint32_t i, double* ps0, double* ps1) {
+    uint32_t gqr = c->gqr[i];
+    uint32_t type = gqr_load_type(gqr);
+    if (type == 0) {
         *ps0 = (double)gc_u2f(gc_ld32(m, ea));
         *ps1 = w ? 1.0 : (double)gc_u2f(gc_ld32(m, ea + 4));
         return;
-    }''',
-        '''    if (type == 0) {
+    }
+    uint32_t size = (type == 4 || type == 6) ? 1 : 2;
+    uint32_t a = size == 1 ? gc_ld8(m, ea) : gc_ld16(m, ea);
+    *ps0 = gc_dequantize(gqr, type, a);
+    if (w) {
+        *ps1 = 1.0;
+    } else {
+        uint32_t b = size == 1 ? gc_ld8(m, ea + 1) : gc_ld16(m, ea + 2);
+        *ps1 = gc_dequantize(gqr, type, b);
+    }
+}
+
+static inline void gc_psq_st(gc_ctx* c, uint8_t* m, uint32_t ea, uint32_t w, uint32_t i, double ps0, double ps1) {
+    uint32_t gqr = c->gqr[i];
+    uint32_t type = gqr_store_type(gqr);
+    if (type == 0) {
+        gc_st32(m, ea, gc_f2u((float)ps0));
+        if (!w) gc_st32(m, ea + 4, gc_f2u((float)ps1));
+        return;
+    }
+    uint32_t size = (type == 4 || type == 6) ? 1 : 2;
+    uint32_t a = gc_quantize(gqr, type, ps0);
+    if (size == 1) gc_st8(m, ea, a); else gc_st16(m, ea, a);
+    if (!w) {
+        uint32_t b = gc_quantize(gqr, type, ps1);
+        if (size == 1) gc_st8(m, ea + 1, b); else gc_st16(m, ea + 2, b);
+    }
+}''',
+        '''GC_ACCESS_COLD void gc_psq_l_quant(uint32_t gqr, uint32_t type, uint8_t* m, uint32_t ea, uint32_t w, double* ps0, double* ps1) {
+    uint32_t size = (type == 4 || type == 6) ? 1 : 2;
+    uint32_t a = size == 1 ? gc_ld8(m, ea) : gc_ld16(m, ea);
+    *ps0 = gc_dequantize(gqr, type, a);
+    if (w) {
+        *ps1 = 1.0;
+    } else {
+        uint32_t b = size == 1 ? gc_ld8(m, ea + 1) : gc_ld16(m, ea + 2);
+        *ps1 = gc_dequantize(gqr, type, b);
+    }
+}
+GC_ACCESS_INLINE void gc_psq_l(gc_ctx* c, uint8_t* m, uint32_t ea, uint32_t w, uint32_t i, double* ps0, double* ps1) {
+    uint32_t gqr = c->gqr[i];
+    uint32_t type = gqr_load_type(gqr);
+    if (__builtin_expect(type == 0, 1)) {
         if (!w) {
             uint32_t physical = ea & 0x3fffffffu;
             if (__builtin_expect((ea >> 30) != 1u && physical <= 0x1800000u - 8u, 1)) {
@@ -245,14 +324,23 @@ GC_ACCESS_INLINE void gc_st64(uint8_t* m, uint32_t ea, uint64_t v) {
         *ps0 = (double)gc_u2f(gc_ld32(m, ea));
         *ps1 = w ? 1.0 : (double)gc_u2f(gc_ld32(m, ea + 4));
         return;
-    }''')
-    header = once(header,
-        '''    if (type == 0) {
-        gc_st32(m, ea, gc_f2u((float)ps0));
-        if (!w) gc_st32(m, ea + 4, gc_f2u((float)ps1));
-        return;
-    }''',
-        '''    if (type == 0) {
+    }
+    gc_psq_l_quant(gqr, type, m, ea, w, ps0, ps1);
+}
+
+GC_ACCESS_COLD void gc_psq_st_quant(uint32_t gqr, uint32_t type, uint8_t* m, uint32_t ea, uint32_t w, double ps0, double ps1) {
+    uint32_t size = (type == 4 || type == 6) ? 1 : 2;
+    uint32_t a = gc_quantize(gqr, type, ps0);
+    if (size == 1) gc_st8(m, ea, a); else gc_st16(m, ea, a);
+    if (!w) {
+        uint32_t b = gc_quantize(gqr, type, ps1);
+        if (size == 1) gc_st8(m, ea + 1, b); else gc_st16(m, ea + 2, b);
+    }
+}
+GC_ACCESS_INLINE void gc_psq_st(gc_ctx* c, uint8_t* m, uint32_t ea, uint32_t w, uint32_t i, double ps0, double ps1) {
+    uint32_t gqr = c->gqr[i];
+    uint32_t type = gqr_store_type(gqr);
+    if (__builtin_expect(type == 0, 1)) {
         if (!w) {
             uint32_t physical = ea & 0x3fffffffu;
             if (__builtin_expect((ea >> 30) != 1u && physical <= 0x1800000u - 8u, 1)) {
@@ -272,7 +360,9 @@ GC_ACCESS_INLINE void gc_st64(uint8_t* m, uint32_t ea, uint64_t v) {
         gc_st32(m, ea, gc_f2u((float)ps0));
         if (!w) gc_st32(m, ea + 4, gc_f2u((float)ps1));
         return;
-    }''')
+    }
+    gc_psq_st_quant(gqr, type, m, ea, w, ps0, ps1);
+}''')
     declarations = '''#include "memory_coherence.h"
 extern uint8_t* fb_locked_cache;
 void fb_invalid_access(uint32_t ea, size_t size) __attribute__((noreturn));

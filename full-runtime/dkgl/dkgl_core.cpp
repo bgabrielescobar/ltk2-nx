@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <cstdarg>
+#include <cstdlib>
 #include <cstring>
 #include <thread>
 
@@ -47,6 +48,7 @@ struct Device {
     std::map<std::array<uint32_t, 11>, uint32_t> sampler_cache;
     bool descriptors_dirty = false;
     // EGL.
+    uint32_t swap_interval = 1;
     bool initialized = false, context_created = false;
     DkSwapchain swapchain = nullptr;
     static constexpr unsigned kSwapImages = 3;
@@ -112,7 +114,7 @@ void dump_trace() {
         const auto& t = trace_ring[(trace_at + i) % trace_ring.size()];
         if (t.what) log("  #%llu %s %lld %lld %lld %lld\n", (unsigned long long)t.seq, t.what, (long long)t.a, (long long)t.b, (long long)t.c, (long long)t.d);
     }
-    std::fflush(stderr);
+    std::fflush(stdout);
 }
 
 void debug_callback(void*, const char* context, DkResult result, const char* message) {
@@ -120,7 +122,7 @@ void debug_callback(void*, const char* context, DkResult result, const char* mes
     if (reported++ < 32) {
         log("dkgl: deko3d %s result=%d %s\n", context ? context : "", int(result), message ? message : "");
         if (message && std::strstr(message, "entered error state")) dump_trace();
-        std::fflush(stderr);
+        std::fflush(stdout);
     }
 }
 
@@ -172,10 +174,26 @@ void trace(const char* what, int64_t a, int64_t b, int64_t c, int64_t d) {
 }
 
 void log(const char* fmt, ...) {
+    // 0.8.37: write atomically into buffered stdout (flushed asynchronously by log_flush_thread).
+    // Previously vfprintf(stderr) was unbuffered on Switch newlib and issued ~150 synchronous
+    // fsFileWrite SD IPC calls per DKGL_PERF line on Core 2, stalling presentation 115-143 ms every 2 s.
+    static const bool sync_stderr = [] {
+        const char* e = std::getenv("DKGL_SYNC_LOG");
+        return e && e[0] == '1';
+    }();
+    char buf[1024];
     va_list a;
     va_start(a, fmt);
-    std::vfprintf(stderr, fmt, a);
+    const int n = std::vsnprintf(buf, sizeof buf, fmt, a);
     va_end(a);
+    if (n <= 0) return;
+    const size_t len = size_t(n) < sizeof buf ? size_t(n) : sizeof buf - 1;
+    if (sync_stderr) {
+        std::fwrite(buf, 1, len, stderr);
+        std::fflush(stderr);
+    } else {
+        std::fwrite(buf, 1, len, stdout);
+    }
 }
 
 namespace {
@@ -186,9 +204,10 @@ uintptr_t module_offset(const void* p) {
     return reinterpret_cast<uintptr_t>(p) - uintptr_t(mi.addr);
 }
 std::atomic<unsigned> foreign_calls{0};
-__attribute__((noinline)) void check_thread(const void* caller) {
+thread_local bool tl_is_owner = false;
+__attribute__((noinline)) void check_thread_slow(const void* caller) {
     const auto self = std::this_thread::get_id();
-    if (g.owner == self) return;
+    if (g.owner == self) { tl_is_owner = true; return; }
     if (g.owner == std::thread::id()) { // setup before eglMakeCurrent: harmless, logged briefly
         static std::atomic<unsigned> unowned{0};
         if (unowned.fetch_add(1, std::memory_order_relaxed) < 4)
@@ -199,6 +218,10 @@ __attribute__((noinline)) void check_thread(const void* caller) {
     if (n < 24 || (n & (n - 1)) == 0)
         log("dkgl: GL call from a thread without the context (call %u, caller text+0x%lx)\n", n + 1,
             (unsigned long)module_offset(caller));
+}
+inline void check_thread(const void* caller) {
+    if (__builtin_expect(tl_is_owner, 1)) return;
+    check_thread_slow(caller);
 }
 } // namespace
 
@@ -255,6 +278,13 @@ void Heap::free(const Alloc& a) {
         b.free[start] = size;
         return;
     }
+}
+
+void Heap::destroy_all() {
+    for (auto& b : blocks_) {
+        if (b.mem) dkMemBlockDestroy(b.mem);
+    }
+    blocks_.clear();
 }
 
 void release_later(Heap& heap, const Alloc& a) {
@@ -465,6 +495,7 @@ bool create_window_surface(NWindow* win) {
     DkSwapchainMaker sm;
     dkSwapchainMakerDefaults(&sm, g.device, win, images, Device::kSwapImages);
     g.swapchain = dkSwapchainCreate(&sm);
+    if (g.swapchain && g.swap_interval != 1) dkSwapchainSetSwapInterval(g.swapchain, g.swap_interval);
     g.window = win;
     auto& c = ctx();
     c.back_color = std::make_unique<Texture>();
@@ -480,16 +511,42 @@ bool create_window_surface(NWindow* win) {
 }
 
 void destroy_window_surface() {
-    finish();
+    if (g.queue && g.cmd) finish();
     if (g.swapchain) dkSwapchainDestroy(g.swapchain);
     g.swapchain = nullptr;
     if (g.swap_memory) image_heap().free(g.swap_memory);
     g.swap_memory = {};
-    auto& c = ctx();
-    if (c.back_color) destroy_texture_storage(*c.back_color);
-    if (c.back_depth) destroy_texture_storage(*c.back_depth);
-    c.back_color.reset(); c.back_depth.reset();
+    if (g_context) {
+        if (g_context->back_color) destroy_texture_storage(*g_context->back_color);
+        if (g_context->back_depth) destroy_texture_storage(*g_context->back_depth);
+        g_context->back_color.reset(); g_context->back_depth.reset();
+    }
     mark_draw_target_dirty();
+}
+
+void destroy_device() {
+    if (!g.device) return;
+    if (g.swapchain) destroy_window_surface();
+    else if (g.queue && g.cmd) finish();
+    destroy_dummy_texture();
+    delete g_context;
+    g_context = nullptr;
+    destroy_loaded_shaders();
+    image_heap().destroy_all();
+    buffer_heap().destroy_all();
+    for (auto& ch : g.chunks) {
+        if (ch.mem) dkMemBlockDestroy(ch.mem);
+    }
+    g.chunks.clear();
+    if (g.ring) dkMemBlockDestroy(g.ring);
+    if (g.descriptors) dkMemBlockDestroy(g.descriptors);
+    if (g.cmd) dkCmdBufDestroy(g.cmd);
+    if (g.queue) dkQueueDestroy(g.queue);
+    dkDeviceDestroy(g.device);
+    g = Device{};
+    sampler_slots.clear();
+    stats = Stats{};
+    bind_epoch = 1;
 }
 
 void present() {
@@ -532,7 +589,7 @@ EGLBoolean eglInitialize(EGLDisplay, EGLint* major, EGLint* minor) {
     g.initialized = true;
     return EGL_TRUE;
 }
-EGLBoolean eglTerminate(EGLDisplay) { return EGL_TRUE; }
+EGLBoolean eglTerminate(EGLDisplay) { destroy_device(); return EGL_TRUE; }
 EGLBoolean eglBindAPI(EGLenum api) { return api == EGL_OPENGL_ES_API; }
 EGLint eglGetError() { const EGLint e = g.egl_error; g.egl_error = EGL_SUCCESS; return e; }
 const char* eglQueryString(EGLDisplay, EGLint name) {
@@ -586,9 +643,11 @@ EGLBoolean eglMakeCurrent(EGLDisplay, EGLSurface draw, EGLSurface, EGLContext co
             return EGL_TRUE;
         }
         g.owner = std::thread::id();
+        tl_is_owner = false;
     } else {
         if (g.owner != self && g.owner != std::thread::id()) log("dkgl: context taken by another thread while still current\n");
         g.owner = self;
+        tl_is_owner = true;
     }
     g.current = context != EGL_NO_CONTEXT;
     if (g.current && draw != EGL_NO_SURFACE) mark_draw_target_dirty();
@@ -601,7 +660,14 @@ EGLBoolean eglQueryContext(EGLDisplay, EGLContext, EGLint attribute, EGLint* val
     return EGL_FALSE;
 }
 EGLBoolean eglSwapBuffers(EGLDisplay, EGLSurface) { present(); return EGL_TRUE; }
-EGLBoolean eglSwapInterval(EGLDisplay, EGLint) { return EGL_TRUE; }
+EGLBoolean eglSwapInterval(EGLDisplay, EGLint interval) {
+    const uint32_t clamped = interval < 0 ? 0u : uint32_t(interval);
+    if (g.swap_interval != clamped) {
+        g.swap_interval = clamped;
+        if (g.swapchain) dkSwapchainSetSwapInterval(g.swapchain, clamped);
+    }
+    return EGL_TRUE;
+}
 // Referenced by SDL2 (its video subsystem is not used with dkgl); defined so Mesa's libEGL is not linked.
 EGLBoolean eglGetConfigAttrib(EGLDisplay, EGLConfig, EGLint attribute, EGLint* value) {
     if (!value) return EGL_FALSE;

@@ -71,7 +71,7 @@ def adapt_efb_scale_renderer(text):
         "            };\n"
         "            make(es.shadow_fb, es.shadow_color, es.shadow_depth, efb_width, efb_height);\n"
         "            if (efb_strip_height) make(es.shadow_strip_fb, es.shadow_strip_color, es.shadow_strip_depth, efb_width, efb_strip_height);\n"
-        "            es.dirty = 3;\n"
+        "            es.dirty = 15;\n"
         "        }\n"
         "        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);\n        glGenVertexArrays(1, &vao); glBindVertexArray(vao);")
     # The colour-only frame framebuffer the direct renderer draws into, and its shadow.
@@ -105,6 +105,11 @@ def adapt_efb_scale_renderer(text):
         "        glViewport(0, 0, texels * (g.direct ? fb_efb::st().s : 1), p.height * (g.direct ? fb_efb::st().s : 1));\n")
     text=once(text,"        glActiveTexture(GL_TEXTURE0);\n        glBindTexture(GL_TEXTURE_2D, g.color);\n        const bool taps",
         "        glActiveTexture(GL_TEXTURE0);\n        ++fb_efb::st().raw; glBindTexture(GL_TEXTURE_2D, g.color); --fb_efb::st().raw;\n        const bool taps")
+    # 0.8.45: resolve only the copied EFB sub-rectangle in resident_pass (cuts GPU load on water/fountain effects).
+    text=once(text,
+        "        glBindTexture(GL_TEXTURE_2D, p.depth ? depth : color);",
+        "        if (!p.depth && !p.split) fb_efb::bind_copy_color_rect(color, p.x, p.y, p.width, p.height, p.filtered());\n"
+        "        else glBindTexture(GL_TEXTURE_2D, p.depth ? depth : color);")
     text=once(text," ivec2 p=ivec2(gl_FragCoord.xy);int x=uGeometry.x+p.x;int y=uGeometry.y+p.y;\n int top=((uFilter.w&1)!=0)?uGeometry.y:0;\n"
                    " int bottom=((uFilter.w&2)!=0)?uGeometry.y+uGeometry.w-1:GX_EFB_TOP;\n"
                    " vec3 sum=texelFetch(uImage,ivec2(x,GX_EFB_TOP-clamp(y-1,top,bottom)),0).rgb*float(uFilter.x)+\n"
@@ -140,12 +145,77 @@ def main():
             text=once(text,"const unsigned v = intensity(c) >> 4;", "const unsigned v = (p.luminance ? intensity(c) : c[0]) >> 4;")
             text=once(text,"const unsigned v = (intensity(c) >> 4) * 17;", "const unsigned v = ((p.luminance ? intensity(c) : c[0]) >> 4) * 17;")
         elif name=="texture.cpp":
+            text=once(text,"#include <algorithm>","#include <algorithm>\n#include <cstring>")
             text=once(text,'    if (d.sampler.min_lod_sixteenths > d.sampler.max_lod_sixteenths ||\n        d.sampler.max_lod_sixteenths > 160 || (aniso != 0 && !d.sampler.edge_lod))\n        return failure(TextureError::unsupported_state, "invalid LOD range or diagonal anisotropy");',
                 '    // GX compares max before min: max wins when the programmed range is reversed.\n'
                 '    d.sampler.min_lod_sixteenths = std::min(d.sampler.min_lod_sixteenths, d.sampler.max_lod_sixteenths);\n'
                 '    // All eight bits of max LOD are legal. Decoding stops at the 1x1 level;\n'
                 '    // non-mip filters allocate/read only the base image. Preserve sampler controls\n'
                 '    // here; exact planners still reject anisotropy they cannot implement.')
+            # Fast block-level CMPR (DXT1) decoder: builds the 4-color LUT once per 4x4 sub-block
+            # instead of 16 times per block (8-10x faster on Switch stage-load texture bursts).
+            text=once(text,
+                '        level.rgba.resize(std::size_t{level.width} * level.height * 4);\n'
+                '        walk(level, tile, source.data, [&](const std::uint8_t* p, unsigned n, unsigned x, unsigned y, std::size_t dest) {',
+                '        level.rgba.resize(std::size_t{level.width} * level.height * 4);\n'
+                '        if (d.format == TextureFormat::cmpr) {\n'
+                '            std::size_t offset = level.source_offset;\n'
+                '            const unsigned w = level.width, h = level.height;\n'
+                '            std::uint8_t* dst_base = level.rgba.data();\n'
+                '            auto pack = [](Color c) -> std::uint32_t {\n'
+                '                std::uint32_t v; std::memcpy(&v, c.data(), 4); return v;\n'
+                '            };\n'
+                '            for (unsigned by = 0; by < h; by += 8) {\n'
+                '                for (unsigned bx = 0; bx < w; bx += 8, offset += 32) {\n'
+                '                    const std::uint8_t* tile_ptr = source.data + offset;\n'
+                '                    for (unsigned sy = 0; sy < 2; ++sy) {\n'
+                '                        const unsigned py0 = by + sy * 4;\n'
+                '                        if (py0 >= h) break;\n'
+                '                        for (unsigned sx = 0; sx < 2; ++sx) {\n'
+                '                            const unsigned px0 = bx + sx * 4;\n'
+                '                            if (px0 >= w) continue;\n'
+                '                            const std::uint8_t* blk = tile_ptr + (sy * 2 + sx) * 8;\n'
+                '                            const unsigned a = be16(blk), b = be16(blk + 2);\n'
+                '                            const Color c0 = rgb565(a), c1 = rgb565(b);\n'
+                '                            Color c2{0, 0, 0, 255}, c3{0, 0, 0, std::uint8_t(a <= b ? 0 : 255)};\n'
+                '                            if (a <= b) {\n'
+                '                                for (unsigned ch = 0; ch < 3; ++ch) {\n'
+                '                                    const std::uint8_t mid = static_cast<std::uint8_t>((unsigned{c0[ch]} + c1[ch]) / 2);\n'
+                '                                    c2[ch] = mid;\n'
+                '                                    c3[ch] = (model == TextureCmprModel::s3tc_candidate_v1) ? 0 : mid;\n'
+                '                                }\n'
+                '                            } else if (model == TextureCmprModel::gx_candidate_v1) {\n'
+                '                                for (unsigned ch = 0; ch < 3; ++ch) {\n'
+                '                                    c2[ch] = static_cast<std::uint8_t>((unsigned{c0[ch]} * 5u + unsigned{c1[ch]} * 3u) / 8u);\n'
+                '                                    c3[ch] = static_cast<std::uint8_t>((unsigned{c0[ch]} * 3u + unsigned{c1[ch]} * 5u) / 8u);\n'
+                '                                }\n'
+                '                            } else {\n'
+                '                                for (unsigned ch = 0; ch < 3; ++ch) {\n'
+                '                                    c2[ch] = static_cast<std::uint8_t>((2u * c0[ch] + c1[ch]) / 3u);\n'
+                '                                    c3[ch] = static_cast<std::uint8_t>((c0[ch] + 2u * c1[ch]) / 3u);\n'
+                '                                }\n'
+                '                            }\n'
+                '                            const std::uint32_t lut[4] = {pack(c0), pack(c1), pack(c2), pack(c3)};\n'
+                '                            const unsigned rows = std::min(4u, h - py0);\n'
+                '                            const unsigned cols = std::min(4u, w - px0);\n'
+                '                            for (unsigned ry = 0; ry < rows; ++ry) {\n'
+                '                                const std::uint8_t bits = blk[4 + ry];\n'
+                '                                std::uint8_t* row = dst_base + (std::size_t{py0 + ry} * w + px0) * 4;\n'
+                '                                if (cols == 4) {\n'
+                '                                    const std::uint32_t out4[4] = {lut[(bits >> 6) & 3], lut[(bits >> 4) & 3], lut[(bits >> 2) & 3], lut[bits & 3]};\n'
+                '                                    std::memcpy(row, out4, 16);\n'
+                '                                } else {\n'
+                '                                    for (unsigned rx = 0; rx < cols; ++rx)\n'
+                '                                        std::memcpy(row + rx * 4, &lut[(bits >> (6 - 2 * rx)) & 3], 4);\n'
+                '                                }\n'
+                '                            }\n'
+                '                        }\n'
+                '                    }\n'
+                '                }\n'
+                '            }\n'
+                '            continue;\n'
+                '        }\n'
+                '        walk(level, tile, source.data, [&](const std::uint8_t* p, unsigned n, unsigned x, unsigned y, std::size_t dest) {')
         elif name=="vertex.cpp":
             old='    if (layout.normal.mode == AttributeMode::none || !layout.stride || !draw.vertices.data) return 0;'
             text=once(text,old,old+'\n'
@@ -178,11 +248,8 @@ def main():
             readback=once(readback,'        gl_check("EFB readback"); return pixels;',
                 '        gl_check("EFB readback");\n        }, true); return pixels;')
             text=text[:begin]+readback+text[end:]
-            text=once(text,'// Diagnostic counters; with a submission thread running they are read unsynchronized.',
-                '// Diagnostic counters are copied on the GL thread with the owner waiting.')
-            text=once(text,'    auto result = impl_->stats;','    GlesStats result;\n    impl_->execute([&] {\n    result = impl_->stats;')
-            text=once(text,'    if (impl_->direct) result.direct = impl_->direct->stats();\n    return result;',
-                '    if (impl_->direct) result.direct = impl_->direct->stats();\n    }, true, true);\n    return result;')
+            # Keep GlesRenderer::stats() non-blocking (like upstream): stalling Core 2 every 2 s
+            # to read diagnostic counters caused 130-168 ms periodic frame drops on Switch.
             text=once(text,'namespace starlet::gx {','#include "presentation_options.h"\nnamespace starlet::gx {')
             text=once(text,'if (g.presented == next) return false;','if (g.presented == next && !fb_force_presentation) return false;')
             text=once(text,
@@ -383,6 +450,45 @@ def main():
                 'if(resident_rgb)glUniform1i(g.present_rgb_quality,fb_present_quality);\n            glUniform4i(resident_rgb ? g.present_rgb_source : g.present_source, f.width, f.height, 0, 0);')
             text=once(text,"if(f==0){int v=((257*c.r+504*c.g+98*c.b+16000)/1000>>4)*17;d=ivec4(v);}",
                 "if(f==0){int v=((LUMINANCE!=0?(257*c.r+504*c.g+98*c.b+16000)/1000:c.r)>>4)*17;d=ivec4(v);}")
+            text=once(text,
+                '            ResidentProgram created;\n'
+                '            created.mode = mode;\n'
+                '            created.name = link_efb_program(pipeline);\n'
+                '            ++stats.shader_compiles;\n'
+                '            glUseProgram(created.name);\n'
+                '            glUniform1i(glGetUniformLocation(created.name, "uImage"), 0);\n'
+                '            if (p.split) glUniform1i(glGetUniformLocation(created.name, "uStrip"), 1);\n'
+                '            created.rect = glGetUniformLocation(created.name, "uRect");\n'
+                '            created.filter = glGetUniformLocation(created.name, "uFilter");\n'
+                '            created.rows = glGetUniformLocation(created.name, "uRows");\n'
+                '            resident_programs.push_back(created);\n'
+                '            found = std::prev(resident_programs.end());\n'
+                '        }\n'
+                '        fullscreen_state();',
+                '            ResidentProgram created;\n'
+                '            created.mode = mode;\n'
+                '            try {\n'
+                '                created.name = link_efb_program(pipeline);\n'
+                '                ++stats.shader_compiles;\n'
+                '                glUseProgram(created.name);\n'
+                '                glUniform1i(glGetUniformLocation(created.name, "uImage"), 0);\n'
+                '                if (p.split) glUniform1i(glGetUniformLocation(created.name, "uStrip"), 1);\n'
+                '                created.rect = glGetUniformLocation(created.name, "uRect");\n'
+                '                created.filter = glGetUniformLocation(created.name, "uFilter");\n'
+                '                created.rows = glGetUniformLocation(created.name, "uRows");\n'
+                '            } catch (const std::exception& e) {\n'
+                '                std::fprintf(stderr, "Resident copy shader rejected (skipping mode=%08x): %s\\n", mode, e.what());\n'
+                '                created.name = 0;\n'
+                '            }\n'
+                '            resident_programs.push_back(created);\n'
+                '            found = std::prev(resident_programs.end());\n'
+                '        }\n'
+                '        if (!found->name) {\n'
+                '            if (count > 1) detach_merged(count);\n'
+                '            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);\n'
+                '            return;\n'
+                '        }\n'
+                '        fullscreen_state();')
             text=adapt_efb_scale_renderer(text)
         elif name=="fast_shader.cpp":
             # 0.8.27: range fog measures the distance from the fog centre in native EFB pixels.

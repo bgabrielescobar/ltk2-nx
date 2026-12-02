@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(lostkingdoms2_switch VERSION 0.8.34 LANGUAGES C CXX ASM)
+project(lostkingdoms2_switch VERSION 0.8.45 LANGUAGES C CXX ASM)
 set(CMAKE_DL_LIBS "") # EGL entry points are statically linked on Switch.
 set(CMAKE_CXX_STANDARD 20)
 get_filename_component(FB_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
@@ -31,7 +31,7 @@ target_sources(gcrt PRIVATE "${FB_PRIVATE}/os_portable.cpp" "${FB_PRIVATE}/cpu_p
     "${FB_ROOT}/full-runtime/ax/DolphinAX.cpp" "${FB_ROOT}/full-runtime/ax/DSPAccelerator.cpp" "${FB_PRIVATE}/exi_switch.cpp" "${FB_PRIVATE}/io_switch.cpp")
 target_include_directories(gcrt PRIVATE "${FB_ROOT}/full-runtime/ax" "${CMAKE_CURRENT_SOURCE_DIR}/fs")
 target_sources(gcrt PRIVATE "${FB_PRIVATE}/dsp_portable.cpp" "${FB_PRIVATE}/gx_portable.cpp" "${FB_PRIVATE}/gx_starlet_portable.cpp" "${FB_PRIVATE}/di_portable.cpp" "${FB_PRIVATE}/si_portable.cpp" "${FB_ROOT}/full-runtime/memory_coherence.cpp")
-target_sources(gcrt PRIVATE "${FB_ROOT}/full-runtime/extra_options.cpp" "${FB_ROOT}/full-runtime/frontend_clock.cpp" "${FB_ROOT}/full-runtime/diagnostics.cpp" "${FB_ROOT}/full-runtime/thp_native.cpp")
+target_sources(gcrt PRIVATE "${FB_ROOT}/full-runtime/extra_options.cpp" "${FB_ROOT}/full-runtime/frontend_clock.cpp" "${FB_ROOT}/full-runtime/diagnostics.cpp" "${FB_ROOT}/full-runtime/thp_native.cpp" "${FB_ROOT}/full-runtime/fb_native_hle.cpp")
 target_sources(gcrt PRIVATE "${FB_ROOT}/full-runtime/save_import.cpp")
 target_sources(gcrt PRIVATE "${FB_ROOT}/full-runtime/rel_runtime.cpp")
 target_include_directories(gcrt PRIVATE "${FB_ROOT}/full-runtime")
@@ -74,11 +74,12 @@ pkg_check_modules(FB_EGL REQUIRED IMPORTED_TARGET egl)
 pkg_check_modules(FB_GLES REQUIRED IMPORTED_TARGET glesv2)
 
 add_executable(lostkingdoms2-switch main.cpp ui/extra_overlay.cpp "${FB_ROOT}/full-runtime/log_archive.cpp" "${FB_ROOT}/full-runtime/shader_dump.cpp")
+target_compile_definitions(lostkingdoms2-switch PRIVATE EXTRA_BRAND_TITLE="LOST KINGDOMS II" EXTRA_BRAND_SUBTITLE="FSR 1 · GLES")
 target_compile_options(lostkingdoms2-switch PRIVATE -O3 -mcpu=cortex-a57+crc+crypto -mtune=cortex-a57)
 target_link_libraries(lostkingdoms2-switch PRIVATE lk2_game starlet_gx_gles PkgConfig::FB_SDL PkgConfig::FB_EGL PkgConfig::FB_GLES)
 # 0.8.32: every shader source the Mesa build creates is saved for the deko3d pack (shader_dump.cpp).
 target_link_options(lostkingdoms2-switch PRIVATE -flto=4 "-Wl,-Map,${FB_PRIVATE}/lostkingdoms2-switch.map" -Wl,--wrap=glCreateShader -Wl,--wrap=glShaderSource)
-nx_generate_nacp("${FB_PRIVATE}/lostkingdoms2-switch.nacp" NAME "Lost Kingdoms II" AUTHOR "Lost Kingdoms II Port" VERSION "0.8.34")
+nx_generate_nacp("${FB_PRIVATE}/lostkingdoms2-switch.nacp" NAME "Lost Kingdoms II" AUTHOR "Lost Kingdoms II Port" VERSION "0.8.45")
 nx_create_nro(lostkingdoms2-switch OUTPUT "${FB_PRIVATE}/lostkingdoms2-switch.nro" NACP "${FB_PRIVATE}/lostkingdoms2-switch.nacp" ICON "${CMAKE_CURRENT_SOURCE_DIR}/icon.jpg")
 
 # deko3d build (docs/DEKO3D.md): the same game with dkgl, the GLES/EGL subset on deko3d, in place of Mesa.
@@ -90,10 +91,10 @@ target_compile_options(dkgl PRIVATE -O2 -mcpu=cortex-a57+crc+crypto -mtune=corte
 # For diagnostics link deko3dd again (it reports through the debug callback).
 target_link_libraries(dkgl PUBLIC deko3d m)
 add_executable(lostkingdoms2-deko3d main.cpp ui/extra_overlay.cpp "${FB_ROOT}/full-runtime/log_archive.cpp")
-target_compile_definitions(lostkingdoms2-deko3d PRIVATE FB_DKGL=1)
+target_compile_definitions(lostkingdoms2-deko3d PRIVATE FB_DKGL=1 EXTRA_BRAND_TITLE="LOST KINGDOMS II" EXTRA_BRAND_SUBTITLE="FSR 1 · DEKO3D")
 target_compile_options(lostkingdoms2-deko3d PRIVATE -O3 -mcpu=cortex-a57+crc+crypto -mtune=cortex-a57)
 target_include_directories(lostkingdoms2-deko3d PRIVATE $<TARGET_PROPERTY:PkgConfig::FB_GLES,INTERFACE_INCLUDE_DIRECTORIES> $<TARGET_PROPERTY:PkgConfig::FB_EGL,INTERFACE_INCLUDE_DIRECTORIES>)
 target_link_libraries(lostkingdoms2-deko3d PRIVATE lk2_game starlet_gx_gles dkgl PkgConfig::FB_SDL)
 target_link_options(lostkingdoms2-deko3d PRIVATE -flto=4 "-Wl,-Map,${FB_PRIVATE}/lostkingdoms2-deko3d.map")
-nx_generate_nacp("${FB_PRIVATE}/lostkingdoms2-deko3d.nacp" NAME "Lost Kingdoms II (deko3d)" AUTHOR "Lost Kingdoms II Port" VERSION "0.8.34")
+nx_generate_nacp("${FB_PRIVATE}/lostkingdoms2-deko3d.nacp" NAME "Lost Kingdoms II" AUTHOR "Lost Kingdoms II Port" VERSION "0.8.45")
 nx_create_nro(lostkingdoms2-deko3d OUTPUT "${FB_PRIVATE}/lostkingdoms2-deko3d.nro" NACP "${FB_PRIVATE}/lostkingdoms2-deko3d.nacp" ICON "${CMAKE_CURRENT_SOURCE_DIR}/icon.jpg")

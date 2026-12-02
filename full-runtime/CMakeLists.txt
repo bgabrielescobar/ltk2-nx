@@ -30,7 +30,7 @@ endif()
 set_property(TARGET gcrt PROPERTY SOURCES "${runtime_sources}")
 target_sources(gcrt PRIVATE ucode.cpp ax/ax.cpp ax/DolphinAX.cpp ax/DSPAccelerator.cpp)
 target_sources(gcrt PRIVATE memory_coherence.cpp)
-target_sources(gcrt PRIVATE extra_options.cpp frontend_clock.cpp diagnostics.cpp save_import.cpp file_replace.cpp thp_native.cpp)
+target_sources(gcrt PRIVATE extra_options.cpp frontend_clock.cpp diagnostics.cpp save_import.cpp file_replace.cpp thp_native.cpp fb_native_hle.cpp)
 target_sources(gcrt PRIVATE rel_runtime.cpp)
 target_include_directories(gcrt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_include_directories(gcrt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ax")
@@ -190,6 +190,13 @@ add_executable(test-extra-options "${FB_ROOT}/tests/test_extra_options.cpp" extr
 target_include_directories(test-extra-options PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(test-extra-options PRIVATE -UNDEBUG -Wall -Wextra -Werror)
 add_test(NAME extra-options COMMAND test-extra-options)
+
+add_executable(test-native-hle "${FB_ROOT}/tests/test_native_hle.cpp" fb_native_hle.cpp memory_portable.cpp memory_coherence.cpp)
+target_include_directories(test-native-hle PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${FB_ROOT}/private/portable-runtime/include" "${FB_ROOT}/private/full-runtime/include" "${FB_ROOT}/research/gc-recomp/runtime/include" "${FB_ROOT}/research/gc-recomp/third_party/starlet/include")
+target_compile_definitions(test-native-hle PRIVATE FB_BOUNDED_MEMORY=1)
+target_compile_options(test-native-hle PRIVATE -UNDEBUG -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer)
+target_link_options(test-native-hle PRIVATE -fsanitize=address,undefined)
+add_test(NAME native-hle COMMAND test-native-hle)
 
 # Host tool: distinct shader sources of a program list (ubershader coverage).
 add_executable(shader-census "${FB_ROOT}/tests/shader_census.cpp")

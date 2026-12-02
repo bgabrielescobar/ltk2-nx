@@ -44,6 +44,7 @@ public:
     Heap(uint32_t flags, uint32_t block_size) : flags_(flags), block_size_(block_size) {}
     Alloc alloc(uint32_t size, uint32_t align);
     void free(const Alloc&);
+    void destroy_all();
     std::size_t blocks() const { return blocks_.size(); }
 private:
     struct Block { DkMemBlock mem; uint32_t size; std::map<uint32_t, uint32_t> free; };
@@ -169,5 +170,9 @@ bool level_ok(const Texture&, GLint level, int64_t x = 0, int64_t y = 0, int64_t
 void mark_draw_target_dirty();
 Texture* default_color();
 Texture* default_depth();
+Heap& image_heap();
+Heap& buffer_heap();
+void destroy_dummy_texture();
+void destroy_loaded_shaders();
 
 } // namespace dkgl

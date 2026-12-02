@@ -142,6 +142,10 @@ LoadedShader* load_shader(GLenum type, const std::string& source, std::string& e
 }
 
 Program* program(GLuint n) { auto it = ctx().programs.find(n); return it == ctx().programs.end() ? nullptr : it->second.get(); }
+void destroy_loaded_shaders() {
+    loaded.clear();
+    code_heap().destroy_all();
+}
 
 } // namespace dkgl
 
@@ -296,7 +300,7 @@ GLint glGetUniformLocation(GLuint p, const GLchar* name) {
     }
     return -1;
 }
-void glUseProgram(GLuint p) { ctx().current_program = p; ctx().state_dirty = true; }
+void glUseProgram(GLuint p) { ctx().current_program = p; }
 } // extern "C"
 
 namespace {

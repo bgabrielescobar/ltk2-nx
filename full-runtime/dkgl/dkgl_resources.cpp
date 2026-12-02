@@ -482,4 +482,19 @@ void glGetFloatv(GLenum p, GLfloat* out) {
     if (p == 0x84FF) { *out = 16.0f; return; } // GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT
     GLint v = 0; glGetIntegerv(p, &v); *out = float(v);
 }
+void glGetBooleanv(GLenum p, GLboolean* out) {
+    if (!out) return;
+    auto& c = ctx();
+    switch (p) {
+    case GL_DEPTH_WRITEMASK: *out = c.depth_mask ? GL_TRUE : GL_FALSE; break;
+    case GL_COLOR_WRITEMASK:
+        for (int i = 0; i < 4; ++i) out[i] = c.color_mask[i] ? GL_TRUE : GL_FALSE;
+        break;
+    case GL_BLEND: *out = c.blend ? GL_TRUE : GL_FALSE; break;
+    case GL_DEPTH_TEST: *out = c.depth_test ? GL_TRUE : GL_FALSE; break;
+    case GL_CULL_FACE: *out = c.cull ? GL_TRUE : GL_FALSE; break;
+    case GL_SCISSOR_TEST: *out = c.scissor_test ? GL_TRUE : GL_FALSE; break;
+    default: *out = GL_FALSE; break;
+    }
+}
 } // extern "C"

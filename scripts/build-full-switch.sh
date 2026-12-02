@@ -4,6 +4,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 python3 "$root/switch-runtime/prepare.py"
 python3 "$root/full-runtime/prepare_gx.py"
 python3 "$root/full-runtime/prepare_thp.py"
+python3 "$root/full-runtime/prepare_hle.py"
 python3 "$root/switch-runtime/fs/prepare.py"
 python3 "$root/switch-runtime/prepare_card_writer.py"
 export DEVKITPRO="${DEVKITPRO:-/opt/devkitpro}"

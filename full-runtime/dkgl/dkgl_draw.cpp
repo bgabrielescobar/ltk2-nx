@@ -125,19 +125,19 @@ struct EmittedVertex {
     }
 } emitted_vertex;
 
+std::unique_ptr<Texture> dummy_tex;
 Texture* dummy_texture() {
-    static std::unique_ptr<Texture> t;
-    if (!t) {
-        t = std::make_unique<Texture>();
-        create_texture_storage(*t, GL_RGBA8, 1, 1, 1);
+    if (!dummy_tex) {
+        dummy_tex = std::make_unique<Texture>();
+        create_texture_storage(*dummy_tex, GL_RGBA8, 1, 1, 1);
         Alloc a = transient(256, 256);
         std::memset(a.cpu, 0, 4);
-        DkImageView v = view_of(*t);
+        DkImageView v = view_of(*dummy_tex);
         DkCopyBuf src = {a.gpu, 0, 0};
         DkImageRect r = {0, 0, 0, 1, 1, 1};
         dkCmdBufCopyBufferToImage(cmd(), &src, &v, &r, 0);
     }
-    return t.get();
+    return dummy_tex.get();
 }
 
 void resolve_target(GLuint fb, Texture*& color, GLint& color_level, Texture*& depth) {
@@ -336,6 +336,8 @@ void emit_vertex_input(Program& pr) {
     std::array<DkBufExtents, 16> extents{};
     std::array<int, 16> slot_of_binding;
     slot_of_binding.fill(-1);
+    std::array<Buffer*, 16> binding_buf{};
+    uint16_t binding_looked_up = 0;
     unsigned slots = 0, count = 0;
     uint32_t used = 0;
     // Constant (disabled-array) values: one stride-0 buffer, 16 bytes per location. Built on the
@@ -347,7 +349,14 @@ void emit_vertex_input(Program& pr) {
         used |= 1u << loc;
         count = std::max(count, unsigned(loc) + 1);
         const VertexAttrib& a = v.attribs[loc];
-        Buffer* b = a.enabled && a.binding < 16 ? buffer(v.bindings[a.binding].buffer) : nullptr;
+        Buffer* b = nullptr;
+        if (a.enabled && a.binding < 16) {
+            if (!(binding_looked_up & (1u << a.binding))) {
+                binding_buf[a.binding] = buffer(v.bindings[a.binding].buffer);
+                binding_looked_up |= uint16_t(1u << a.binding);
+            }
+            b = binding_buf[a.binding];
+        }
         DkVtxAttribSize size; DkVtxAttribType type;
         if (a.enabled && b && b->memory && attrib_format(a, size, type)) {
             int& slot = slot_of_binding[a.binding];
@@ -459,6 +468,13 @@ Texture* read_color(GLint& level) {
     return color;
 }
 } // namespace
+void destroy_dummy_texture() {
+    dummy_tex.reset();
+    bound = Bound{};
+    emitted = Emitted{};
+    emitted_fixed = EmittedFixed{};
+    emitted_vertex = EmittedVertex{};
+}
 } // namespace dkgl
 
 using namespace dkgl;

@@ -1,7 +1,96 @@
 # Estado del port Lost Kingdoms II (`GR2E52` rev0) → Switch
 
-**Versión actual**: `0.8.11` (0.8.0 es la última validada en consola)  
-**Avance estimado (por hitos)**: `96 %` (**100 % de las funciones del juego implementadas y verificadas en Switch física**: arranque, gameplay 3D, cinemáticas, audio AX 32 kHz, guardado/carga real en Card A + Card B, PvP Versus con 2 controles, HD Rumble, FSR 1, 4:3/16:9, portada oficial, pipeline de 3 núcleos y cierre limpio `+`/`-` con restauración de reloj `1785 → 1020 MHz`. El 4 % restante es únicamente confirmar en Switch física los 30 FPS estables en combates pesados/PvP con `0.8.0` y recorrido completo de campaña).
+**Versión actual**: `0.8.45` (`Lost Kingdoms II`, título limpio, reloj GPU automático sin opción en menú, *frame pacing* por hardware `swapInterval=2` a 30.00 Hz, volcado de log cada 30 s, resolve EFB por sub-rectángulo + caché VBO en `dkgl`; `0.8.43` validada en Switch física a 2x con **29.09 FPS media**)  
+**Avance estimado (por hitos)**: `99 %` (**100 % de las funciones del juego implementadas y verificadas en Switch física**: arranque, gameplay 3D a 2x con depth-resolve y resolve por sub-rectángulo, cinemáticas THP nativas, audio AX 32 kHz sin vaciados, guardado/carga real en Card A + Card B, PvP Versus con 2 controles, HD Rumble, traducción español, FSR 1 fijo, cola GPU 2 fija, 12 funciones HLE nativas ARM64 NEON, caché LRU de 4 MiB para RVZ en SD, `psq_l/st` + WGP inline, *frame pacing* hardware 30 Hz, nuevo menú Extra de panel único con pantalla Controles + reinicio automático y cierre limpio `+`/`-`).
+
+## 0.8.45 (desplegada en Switch, pendiente de log físico)
+
+- **Resolve EFB por sub-rectángulo exacto en `resident_pass`** ([efb_scale.inc](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/full-runtime/efb_scale.inc), [prepare_gx.py](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/full-runtime/prepare_gx.py)):
+  - En escenas con múltiples copias EFB pequeñas por frame (p. ej. agua/refracción de la fuente con `resC=717` / 12 copias por frame), `fb_efb::bind_copy_color_rect()` resuelve únicamente el sub-rectángulo `(p.x, p.y, p.width, p.height)` pedido en lugar de hacer blit de toda la pantalla `1280×960` / `1920×1440`. Reversible con `full-efb-resolve.flag`, contador `subrect=` en `EFB_RESOLVES`, token `efb_subrect_resolve=1` en `BUILD`.
+- **Caché de lookup VBO por binding en `dkgl::emit_vertex_input`** ([dkgl_draw.cpp](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/full-runtime/dkgl/dkgl_draw.cpp)):
+  - Evita repetir `buffer()` (`std::unordered_map::find`) en cada atributo de vértice que comparte el mismo binding de VAO (~80 % menos búsquedas en el Núcleo 2). Token `dkgl_vbo_cache=1` en `BUILD`.
+- **Verificación y entrega**: `21/21` pruebas host (`ctest`) PASS, `0` referencias `detach`, símbolos archivados en `private/release/lostkingdoms2-native-0.8.45-symbols/`, `lostkingdoms2-deko3d.nro` (`08604703…56fb`) desplegado y verificado por SHA-256 en Switch.
+
+## 0.8.44 (desplegada en Switch)
+
+- **Evidencia física `0.8.43` a 2x (`1280×960`, `private/hardware-evidence/logs-20261201-151744/runtime.log`)**:
+  - **29.09 FPS media** en 5.5 min (`147/164` = `89.6 %` ventanas ≥ 28 FPS, `waits=0` en casi todo el gameplay).
+  - Incluso en zonas tranquilas (`gpu=0%`, `waits=0`, `max_acquire_ms=0.3 ms`), `DKGL_PERF max_frame_ms` marcaba **`53.4 ms` (`33.3 + 20.1 ms`) exactamente cada 2.000 s**: `log_flush_thread` llamaba `fflush(stdout)` cada 2 s reteniendo `_flockfile(stdout)` durante ~20 ms de `fsFileWrite` a la SD, bloqueando `DKGL_PERF fwrite` en el Núcleo 2.
+- **Eliminación del micro-tirón periódico de 20 ms cada 2 s** ([main.cpp](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/switch-runtime/main.cpp)):
+  - `request_log_flush()` ahora se dispara cada **30 s** (15 reportes, ~22 KiB < búfer de 64 KiB) y al salir (`fflush(nullptr)`), eliminando el bloqueo `_flockfile(stdout)` cada 2 s sobre el Núcleo 2. Reversible con `flush-every-2s.flag`, token `log_flush_30s=1` en `BUILD`.
+- **Verificación y entrega**: `0` referencias `detach`, símbolos archivados en `private/release/lostkingdoms2-native-0.8.44-symbols/`, `lostkingdoms2-deko3d.nro` (`6d732bb0…b300`) desplegado y verificado por SHA-256 en Switch.
+
+## 0.8.43 (validada en Switch)
+
+- **Reloj GPU gestionado automáticamente (eliminado del Menú Extra)** ([extra_options.hpp](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/full-runtime/extra_options.hpp), [extra_options.cpp](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/full-runtime/extra_options.cpp), [main.cpp](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/switch-runtime/main.cpp)):
+  - Eliminada la fila `Reloj GPU (batería)` de *Video y pantalla* (ahora 5 filas limpias) para que el usuario no pueda alterarla; la GPU se fija a `768 MHz` automáticamente al arrancar (reversible con `normal-clock.flag` igual que la CPU, y restaurada a `307 MHz` al salir). Tokens `gpu_boost_option=0 gpu_clock_auto=1` en `BUILD`.
+- **Frame pacing por hardware a 30.00 Hz (`dkSwapchainSetSwapInterval(2)`)** ([dkgl_core.cpp](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/full-runtime/dkgl/dkgl_core.cpp), [main.cpp](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/switch-runtime/main.cpp)):
+  - Conectado `eglSwapInterval()` a `dkSwapchainSetSwapInterval(g.swapchain, interval)` en `dkgl`.
+  - Durante gameplay se aplica `swapInterval = 2` (2 VSyncs exactos = `33.33 ms` por frame en el compositor de hardware Tegra, eliminando el *judder* `50.0 ms / 16.7 ms` que hacía sentir lentas las animaciones a 30 FPS) y `swapInterval = 1` (60 Hz) al abrir el Menú Extra. Reversible con `no-frame-pacing.flag`, token `frame_pacing=hw_swap2` en `BUILD`.
+- **Verificación y entrega**: `21/21` pruebas host (`ctest`) PASS, `0` referencias `detach`, símbolos archivados en `private/release/lostkingdoms2-native-0.8.43-symbols/`, `lostkingdoms2-deko3d.nro` (`e409b255…1f20`) desplegado y verificado por SHA-256 en Switch.
+
+## 0.8.42 (compilación limpia desplegada en Switch)
+
+- **Evidencia física `0.8.41` a 2x (`1280×960`, `private/hardware-evidence/logs-20261201-140131/runtime.log`)**:
+  - **28.98 FPS media**, **`125/135` (`92.6 %`) ventanas ≥ 28 FPS** y **`100 %` de las ventanas de gameplay fuera de pantallas de carga** (picos de `140–185 ms` eliminados).
+  - **`DISC_CACHE`**: `1,383` aciertos / `741` fallos (`65 %` hit rate, `47.4 MiB` leídos).
+  - **`NATIVE_HLE`**: `54.45M` llamadas nativas (`PSMTXConcat=11.57M`, `sin=22.19M`, `cos=9.11M`, `memmove=9.50M`, `PSMTXMultVec=768k`, `PSMTXMultVecSR=747k`, `memset=298k`, `PSVECNormalize=126k`, `PSMTXInverse=118k`, `PSMTXIdentity=42k`, `PSVECMag=7k`).
+  - **Diagnóstico de "animaciones ligeramente lentas a 30 FPS"**: `presents_fps` se mantiene en `29.97 FPS` y `CPU0` en `48–56 %`, pero `DKGL_PERF max_frame_ms` marca `50.1–79 ms` (3–4 vsyncs de 60 Hz) debido a la deriva de fase entre los `59.94 Hz` (33.37 ms/frame) del GameCube y el VSync de `60.00 Hz` (33.33 ms/2 campos) de Switch, más algún *miss* ocasional de `64 KiB` en SD.
+- **Limpieza de título para entrega (`0.8.42`)**:
+  - [CMakeLists.txt](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/switch-runtime/CMakeLists.txt): NACP del binario `deko3d` renombrado de `"Lost Kingdoms II (deko3d)"` a **`"Lost Kingdoms II"`**.
+  - [extra_overlay.cpp](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/switch-runtime/ui/extra_overlay.cpp): subtítulo del menú actualizado a **`"FSR 1 · SWITCH"`**.
+- **Verificación y entrega**: `0` referencias `detach`, símbolos archivados en `private/release/lostkingdoms2-native-0.8.42-symbols/`, `lostkingdoms2-deko3d.nro` (`e5324eca…3044`) desplegado y verificado por SHA-256 en Switch.
+
+## 0.8.41 (validada en Switch)
+
+- **Evidencia física `0.8.40` a 2x (`1280×960`, `private/hardware-evidence/logs-20261201-110737/runtime.log`)**:
+  - **`waits=0 (0.0 ms)` en toda la sesión de 4.2 min** (`0` bloqueos de GPU), **28.92 FPS media**, **86.6 % (`110/127`) ventanas ≥ 28 FPS**, y en gameplay ninguna ventana bajó de `27.97 FPS` (`56.26M` llamadas HLE nativas, `skipped_marks=620–752`).
+  - Los micro-tirones restantes (`max_frame_ms=140–185 ms` + `AUDIO underruns=1`) ocurrían con `waits=0` y provenían de lecturas síncronas sin caché de `game.rvz` en SD (`fsFileRead` `5.29 %` / `svcSendSyncRequest` `6.15 %` en el perfil).
+- **Paquete completo de optimizaciones del perfil (Núcleo 0 + SD)**:
+  1. **`gc_psq_l` y `gc_psq_st` divididos en ruta rápida `GC_ACCESS_INLINE` (`type == 0`, MEM1 8 B) + `GC_ACCESS_COLD` (`_quant`)** ([portable.py](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/full-runtime/portable.py)): `0` copias fuera de línea en el `.map` (acelera `f_80006218`, `f_80007D6C`, `f_800079F0`, `f_80046E00`, `f_8007E52C`, eliminando el `5.60 %` de llamadas `gc_psq_l/st.constprop.1`).
+  2. **Write-Gather Pipe (`0xCC008000`) inline** en `gc_st8`/`gc_st16`/`gc_st32`/`gc_st64` ([portable.py](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/full-runtime/portable.py)): evita caer a `gc_st8_slow`/`gc_st32_slow` (`2.58 %`) en cada escritura GX (`GXLoadTexObj` / `f_8010E9E0`, vértices, registros).
+  3. **Caché LRU de 4 MiB (64 × 64 KiB) para lecturas de disco `game.rvz`** ([fs_compat.cpp](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/switch-runtime/fs/fs_compat.cpp), [prepare.py](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/switch-runtime/fs/prepare.py)): exclusiva para `disc/image_switch.cpp` (`fb_switch_disc_pread`, sin tocar tarjetas de guardado), reversible con `no-disc-cache.flag` (`FB_NO_DISC_CACHE=1`), contador `DISC_CACHE` al salir.
+  4. **7 nuevas funciones HLE verificadas (12 en total)** ([fb_native_hle.cpp](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/full-runtime/fb_native_hle.cpp), [prepare_hle.py](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/full-runtime/prepare_hle.py)): `memset` (`0x80005434`), `__fill_mem` (`0x80005464`), `PSMTXIdentity` (`0x800F7EA4`), `PSMTXMultVec` (`0x800F84E4`), `PSMTXMultVecSR` (`0x800F8538`), `PSVECNormalize` (`0x800F87F4`), `PSVECMag` (`0x800F8850`). Reversible con `no-native-hle.flag`.
+- **Verificación y entrega**: `21/21` pruebas host (`ctest`, incluida `test-native-hle` ampliada a 11 verificaciones bajo ASan/UBSan) PASS, `0` referencias `detach`/`gc_psq_l.`/`gc_psq_st.` en `.map`, `research/` limpio, símbolos archivados en `private/release/lostkingdoms2-native-0.8.41-symbols/`, `lostkingdoms2-deko3d.nro` (`97ce6272…24c4`) desplegado y verificado por SHA-256 en Switch.
+
+## 0.8.40 (validada en Switch)
+
+- **Evidencia física `0.8.39` a 2x (`1280×960`, `private/hardware-evidence/logs-20261201-102445/runtime.log`)**:
+  - **HLE nativo confirmado en hardware**: `35,766,745` llamadas nativas en 3.2 min (`PSMTXConcat=7,549,525`, `PSMTXInverse=79,884`, `sin=15,483,863`, `cos=6,916,000`, `memmove=5,737,473`). `CPU1` bajó de `29 % → 20 %`, RAM máx bajó de `416 → 383 MiB`, **28.4 FPS media**, **85.6 % (`83/97`) ventanas en 28–30 FPS** (~90 % fuera de pantallas de carga), `0` errores, `0` nuevos shaders faltantes.
+  - **Diagnóstico de la caída en el pueblo con fuente (`field=8131..11610`) y peleas densas**: `EFB_RESOLVES` escaló a **`color=660–855` cada 2 s (11–14 blits `1280×960 → 640×480` por frame!)** + `depth=60–66` por `EFB_PEEKS` (`snapshot_requests=60`, `deferred_hits=360–473`), llevando la GPU a `90–99 %` con esperas de `20–80 ms`. La causa raíz era `fb_efb::mark()` en [efb_scale.inc](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/full-runtime/efb_scale.inc) poniendo `dirty = 15` incondicionalmente incluso al dibujar sobre FBOs que no son el EFB (copias residentes, FSR, XFB).
+- **Eliminación de resolves EFB redundantes a 2x/3x** ([efb_scale.inc](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/full-runtime/efb_scale.inc)):
+  - `fb_efb::mark_draw()` y `fb_efb::mark_clear()` inspeccionan `GL_DRAW_FRAMEBUFFER_BINDING` y las máscaras de escritura de color/profundidad: solo marcan el target EFB realmente escrito (`s.fb`, `s.color_fb` o `s.strip_fb`) e ignoran draws a FBOs residentes/FSR/XFB. Reversible con `exact-efb-dirty.flag` (`FB_EFB_EXACT_DIRTY=1`), contador `skipped_marks` en `EFB_RESOLVES`, token `efb_dirty_exact=1` en `BUILD`.
+- **Actualización del Menú Extra al diseño más reciente del porting-kit** ([extra_options.hpp](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/full-runtime/extra_options.hpp), [extra_options.cpp](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/full-runtime/extra_options.cpp), [extra_overlay.cpp](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/switch-runtime/ui/extra_overlay.cpp), [main.cpp](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/switch-runtime/main.cpp)):
+  - Nueva pantalla **Controles** (`ExtraScreen::controls`) con `Invertir cámara X`, `Invertir cámara Y` (en vivo sobre el C-Stick y persistentes en `extra.cfg`), tarjeta visual **Mapa de controles Switch › GameCube** adaptada al mapeo exacto de LK2 (`ZL/ZR → Z`), etiqueta de resumen en menú principal y soporte de banner verde `notice()` en el pie. Token `controls_menu=1` en `BUILD`.
+- **Verificación y entrega**: `21/21` pruebas host (`ctest`) PASS, `detach`/`pthread_detach` descartados en `.map`, `research/` limpio, símbolos archivados en `private/release/lostkingdoms2-native-0.8.40-symbols/`, `lostkingdoms2-deko3d.nro` (`f949270a…200c`) desplegado y verificado por SHA-256 en Switch.
+
+## 0.8.39 (validada en Switch)
+
+- **Evidencia física `0.8.37` y `0.8.38` a 2x (`1280×960`)**:
+  - `0.8.37` (`logs-20261201-075727/runtime.log`): `DKGL_PERF max_frame_ms` bajó de `141.8 ms` → **`33.5 ms`** (30.00 FPS clavados a 2x, `46/52` ventanas en 28–30 FPS, `0` errores, `0` shaders faltantes, `EFB_RESOLVES` funcionando).
+  - `0.8.38` (`logs-20261201-081427/runtime.log` + `logs/profile-pcs.txt`): 3.3 min a 2x, **RAM real `258–416 MiB`** (medidor O(1) `sbrk(0) - fake_heap_start`), `0` errores, `39,441` muestras simbolizadas con `symbolize-profile.py --by-thread --active`.
+- **HLE nativo ARM64 NEON reutilizando `gc-switch-porting-kit/componentes/hle-neon/gc_hle_neon.hpp`**:
+  - [fb_native_hle.cpp](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/full-runtime/fb_native_hle.cpp) + [prepare_hle.py](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/full-runtime/prepare_hle.py) (reversibles con `no-native-hle.flag`, contadores `NATIVE_HLE` al salir, `native_hle=1` en `BUILD`):
+    - `0x800F7F04` (`recomp_021.c`): `PSMTXConcat` → NEON (`gc_hle::mtx_concat_neon`).
+    - `0x800F8020` (`recomp_021.c`): `PSMTXInverse` → matriz inversa afín 3×4 nativa (`gc_hle::load_mtx_neon`/`store_mtx_neon`).
+    - `0x8012054C` / `0x8011FFE4` (`recomp_027.c`): MSL `sin(double)` / `cos(double)`.
+    - `0x8000551C` (`recomp_000.c`): `memmove` nativo con coherencia de bloque único.
+- **Hilo GL (`dkgl`)**: [dkgl_core.cpp](file:///c:/Users/Usuario/Documents/port/serenia/lostkingdoms2-switch/full-runtime/dkgl/dkgl_core.cpp) cambia `check_thread` a `thread_local bool` (elimina el `6.7 %` de `pthread_self`/`__syscall_thread_self` por llamada GL). Profiler vuelve a opt-in (`profile.flag`).
+- **Verificación y entrega**: `21/21` pruebas host (`ctest`, incluida `native-hle` bajo ASan/UBSan) PASS, `detach`/`pthread_detach` descartados en `.map`, `research/` limpio, símbolos archivados en `private/release/lostkingdoms2-native-0.8.39-symbols/`, `lostkingdoms2-deko3d.nro` (`098f298c…2867`) desplegado y verificado por SHA-256 en Switch.
+
+## 0.8.37 (validada en Switch)
+
+- **Log físico `0.8.36`** (`private/hardware-evidence/logs-20261201-001308/runtime.log`): `0` errores, `0` shaders faltantes nuevos (`deko3d-missing` se mantuvo en 37), `0` vaciados de audio en gameplay, decodificación CMPR sub-milisegundo (`37` texturas en `1.5 ms`), GPU media `22 %` (máx `58 %` a 768 MHz) y gameplay 3D en `27.97–29.97 FPS`. Sin embargo, `DKGL_PERF` seguía mostrando `max_frame_ms=115–143 ms` cada 2 s incluso en el menú Extra abierto (sin `PERF` activo): la causa exacta era `dkgl::log()` escribiendo a `stderr` sin búfer (`~150` IPC síncronas `fsFileWrite` a la SD por línea desde el núcleo 2, corrompiendo además líneas del log).
+- **Eliminación del tirón de 115–143 ms cada 2 s**:
+  - `full-runtime/dkgl/dkgl_core.cpp`: `dkgl::log()` formatea en búfer local y escribe atómicamente a `stdout` (búfer de 64 KiB volcado en segundo plano por `log_flush_thread`; rollback: `unbuffered-dkgl-log.flag`). `switch-runtime/main.cpp` también aplica búfer de 16 KiB a `stderr`.
+  - `switch-runtime/system_load.hpp`: consulta `nvIoctl` de carga GPU movida del núcleo 0 al núcleo 2.
+  - `full-runtime/dkgl/dkgl_program.cpp`: `glUseProgram` deja de marcar `state_dirty` innecesariamente.
+- **Resolución interna 2x/3x completa en `deko3d`**:
+  - `full-runtime/efb_scale.inc` + `full-runtime/dkgl/dkgl_resources.cpp`: añadido `glGetBooleanv`, separación de suciedad color/profundidad y shader fullscreen de *depth resolve* (`uDepth`/`uScale`) para sustituir `glBlitFramebuffer(GL_DEPTH_BUFFER_BIT)` escalado (no soportado por el motor 2D Tegra en `dkgl`; contador `EFB_RESOLVES`, rollback: `exact-depth-blit.flag`).
+  - `shaders.pak`: regenerado con `93` variantes 2x/3x faltantes + shader de *depth resolve* (`53/53` vert, `155/155` frag, **416 archivos / 459,829 bytes**, `0` fallos).
+- **Nuevo Menú Extra y estándares del kit (`MEJORES_PRACTICAS.md §9`)**:
+  - Adoptados `extra_overlay.{hpp,cpp}` (panel único centrado *Obsidian Slate + Electric Cobalt + Warm Gold*, switches deslizantes, telemetría en cabecera y HUD minimalista) y `extra_options.{hpp,cpp}` (FSR 1 fijo `quality=3`, cola GPU fija `gpu_frames=2`, sin *Arranque rápido*, 6 filas en *Video y pantalla*, reinicio automático vía `envSetNextLoad` al cambiar resolución 3D o idioma).
+- **Verificación y entrega**: `20/20` pruebas host (`ctest`) PASS, `detach`/`pthread_detach` descartados en `.map`, `research/` limpio, símbolos archivados en `private/release/lostkingdoms2-native-0.8.37-symbols/`, `lostkingdoms2-deko3d.nro` (`8513ccee…dd4e`) y `shaders.pak` (`6f5209b4…323c`) desplegados y verificados por SHA-256 en Switch.
 
 ## Evidencia física acumulada (`0.1.0` → `0.7.0`)
 
